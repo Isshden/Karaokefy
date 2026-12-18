@@ -33,7 +33,7 @@ def attempt():
                                                   device="cpu")
     result = whisperx.align(
         [{"text": w["w"], "start": w["s"], "end": w["e"]} for w in words],
-        model_a, audio, metadata, "cpu")
+        model_a, metadata, audio, "cpu")
     return info.language, result
 
 
