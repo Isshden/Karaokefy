@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import download, separate, transcribe, lrc, lyrics_source
+from . import download, separate, transcribe, lrc, lyrics_source, state
 
 
 def _slug(name: str) -> str:
@@ -23,6 +23,7 @@ def _slug(name: str) -> str:
 
 def process(source: str, args) -> None:
     t0 = time.time()
+    state.GEN.update(stage=1, progress=0.0, t0=t0)
     work = Path(args.out)
     print(f"[1/4] Скачивание: {source}")
     wav, meta = download.download(source, work / "_src", cookies=args.cookies)
@@ -32,6 +33,7 @@ def process(source: str, args) -> None:
     print(f"      -> {title} ({time.time() - t0:.0f}s)")
 
     print(f"[2/4] Разделение ({args.model}, device={separate.device()})")
+    state.GEN.update(stage=2, progress=0.0)
     stems = separate.separate(wav, out, model=args.model)
     for name, path in (("instrumental.wav", stems["instrumental"]),
                        ("vocals.wav", stems["vocals"])):
@@ -43,6 +45,7 @@ def process(source: str, args) -> None:
     print(f"      -> instrumental + vocals ({time.time() - t0:.0f}s)")
 
     print("[3/4] Слова")
+    state.GEN.update(stage=3, progress=0.0)
     official = None
     if not args.asr_lyrics:
         artist, t = lyrics_source.split_title(title)
@@ -54,19 +57,22 @@ def process(source: str, args) -> None:
             groups, meta["lyrics_source"] = off_groups, f"lrclib:{official['id']}"
         else:
             asr_words = [w for g in transcribe.transcribe(
-                out / "vocals.wav", lang=args.lang, model_size=args.whisper)
+                out / "vocals.wav", lang=args.lang, model_size=args.whisper,
+                progress=lambda f: state.GEN.update(progress=f))
                 for w in g]
             groups = lyrics_source.align(off_groups, asr_words, args.gap, 9)
             meta["lyrics_source"] = f"lrclib:{official['id']}+align"
         print(f"      -> официальные + выравнивание ({time.time() - t0:.0f}s)")
     else:
         groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
-                                       model_size=args.whisper)
+                                       model_size=args.whisper,
+                                       progress=lambda f: state.GEN.update(progress=f))
         meta["lyrics_source"] = "asr"
         print(f"      -> ASR ({time.time() - t0:.0f}s)")
     words = [w for g in groups for w in g]
 
     print("[4/4] LRC")
+    state.GEN.update(stage=4, progress=0.0)
     lrc.write_lrc(groups, out / "lyrics.lrc", title=title, gap=args.gap)
     lrc.write_plain_lrc(groups, out / "lyrics_plain.lrc", gap=args.gap)
     (out / "lyrics.txt").write_text(
@@ -94,6 +100,7 @@ def process(source: str, args) -> None:
         print(f"      -> {mp4} ({time.time() - t0:.0f}s)")
 
     print(f"Готово за {time.time() - t0:.0f}s -> {out}")
+    state.GEN.update(progress=1.0)
 
 
 def _sources(args) -> list[str]:

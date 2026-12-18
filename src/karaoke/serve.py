@@ -1,28 +1,43 @@
-﻿"""РЎРµСЂРІРµСЂ РґР»СЏ РїР»РµРµСЂР°: РєРѕСЂРµРЅСЊ РїСЂРѕРµРєС‚Р° (player + out) + /tracks.json + /generate."""
+﻿"""Сервер для плеера: корень проекта (player + out) + /tracks.json + /generate."""
 from __future__ import annotations
 
 import contextlib
 import json
+import re
 import threading
 import types
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import cli
-
+from . import cli, state
 
 BG_FILES = ("bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.mp4", "bg.webm", "bg.mov")
 
-GEN = {"state": "idle", "source": "", "log": [], "error": "", "track": ""}
-
 
 class _Cap:
-    """РџРµСЂРµС…РІР°С‚ stdout РїР°Р№РїР»Р°Р№РЅР° -> Р¶РёРІРѕР№ С…РІРѕСЃС‚ Р»РѕРіР° РІ GEN."""
+    """Перехват stdout пайплайна: лог + процент скачивания yt-dlp."""
 
     def write(self, s):
         for ln in s.splitlines():
             if ln.strip():
-                GEN["log"] = (GEN["log"] + [ln])[-30:]
+                state.GEN["log"] = (state.GEN["log"] + [ln])[-30:]
+            if "[download]" in ln:
+                m = re.findall(r"(\d+(?:\.\d+)?)%", ln)
+                if m:
+                    state.GEN["progress"] = float(m[-1]) / 100
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+class _Pct:
+    """Перехват stderr: tqdm demucs даёт '%' — берём последний."""
+
+    def write(self, s):
+        m = re.findall(r"(\d+)%", s)
+        if m:
+            state.GEN["progress"] = int(m[-1]) / 100
         return len(s)
 
     def flush(self):
@@ -30,7 +45,7 @@ class _Cap:
 
 
 def _default_cookies():
-    """Cookies Р±СЂР°СѓР·РµСЂР° РїРѕ-РґРµС„РѕР»С‚Сѓ (РїСЂРѕС„РёР»СЊ Zen, РµСЃР»Рё РµСЃС‚СЊ) вЂ” РґР»СЏ Р±РѕС‚-С‡РµРєР° YouTube."""
+    """Cookies браузера по-дефолту (профиль Zen, если есть) — для бот-чека YouTube."""
     profiles = Path.home() / "AppData" / "Roaming" / "Zen" / "Profiles"
     for d in profiles.glob("*"):
         return f"firefox:{d}"
@@ -38,17 +53,18 @@ def _default_cookies():
 
 
 def _generate(source: str, opts) -> None:
-    GEN.update(state="running", source=source, log=[], error="", track="")
+    state.GEN.update(state="running", source=source, log=[], error="", track="",
+                     stage=0, progress=0.0)
     try:
-        with contextlib.redirect_stdout(_Cap()):
+        with contextlib.redirect_stdout(_Cap()), contextlib.redirect_stderr(_Pct()):
             cli.process(source, opts)
-        tail = GEN["log"][-1] if GEN["log"] else ""
+        tail = state.GEN["log"][-1] if state.GEN["log"] else ""
         if "-> " in tail:
-            GEN["track"] = Path(tail.split("-> ")[-1].strip()).name
-        GEN["state"] = "done"
+            state.GEN["track"] = Path(tail.split("-> ")[-1].strip()).name
+        state.GEN["state"] = "done"
     except Exception as e:
-        GEN["error"] = str(e)
-        GEN["state"] = "error"
+        state.GEN["error"] = str(e)
+        state.GEN["state"] = "error"
 
 
 def tracks(out_dir: Path) -> list[dict]:
@@ -71,6 +87,15 @@ def make_handler(root: Path, out_dir: Path):
     class Handler(SimpleHTTPRequestHandler):
         directory = str(root)
 
+        def end_headers(self):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            super().end_headers()
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.end_headers()
+
         def do_GET(self):
             if self.path == "/tracks.json":
                 body = json.dumps(tracks(out_dir), ensure_ascii=False).encode()
@@ -80,7 +105,8 @@ def make_handler(root: Path, out_dir: Path):
                 self.wfile.write(body)
                 return
             if self.path == "/status":
-                body = json.dumps(GEN, ensure_ascii=False).encode()
+                body = json.dumps({**state.GEN, "overall": state.overall()},
+                                  ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
@@ -98,7 +124,7 @@ def make_handler(root: Path, out_dir: Path):
                 if not source:
                     self.send_error(400, "source required")
                     return
-                if GEN["state"] == "running":
+                if state.GEN["state"] == "running":
                     self.send_error(409, "busy")
                     return
                 opts = types.SimpleNamespace(
@@ -119,7 +145,7 @@ def make_handler(root: Path, out_dir: Path):
             if self.path == "/save":
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
-                name = Path(str(data.get("name", ""))).name  # Р±РµР· path traversal
+                name = Path(str(data.get("name", ""))).name  # без path traversal
                 out = out_dir / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
@@ -171,7 +197,7 @@ def make_handler(root: Path, out_dir: Path):
                     self.send_error(404, "track not found")
                     return
                 (out / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
-                for b in BG_FILES[1:]:  # СѓР±РёСЂР°РµРј СЃС‚Р°СЂС‹Рµ РІР°СЂРёР°РЅС‚С‹ С„РѕРЅР°
+                for b in BG_FILES[1:]:  # убираем старые варианты фона
                     old = out / b
                     if old.exists() and old.name != f"bg{ext}":
                         old.unlink()
@@ -182,16 +208,7 @@ def make_handler(root: Path, out_dir: Path):
                 return
             self.send_error(404)
 
-        def end_headers(self):
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            super().end_headers()
-
-        def do_OPTIONS(self):
-            self.send_response(204)
-            self.end_headers()
-
-        def log_message(self, *a):  # С‚РёС€РёРЅР°
+        def log_message(self, *a):  # тишина
             pass
 
     return Handler
@@ -200,5 +217,5 @@ def make_handler(root: Path, out_dir: Path):
 def serve(out_dir: Path, port: int) -> None:
     root = Path(__file__).resolve().parents[2]
     out_dir = out_dir.resolve()
-    print(f"РЎРµСЂРІРµСЂ: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
+    print(f"Сервер: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
     ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, out_dir)).serve_forever()
