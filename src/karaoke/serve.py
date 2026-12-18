@@ -185,13 +185,31 @@ def make_handler(root: Path, cfg: dict):
                 if not target.is_relative_to(cfg["out"].resolve()) or not target.is_file():
                     self.send_error(404)
                     return
-                self.send_response(200)
+                size = target.stat().st_size
+                rng = self.headers.get("Range")
+                start, end, partial = 0, size - 1, False
+                if rng and rng.startswith("bytes="):
+                    partial = True
+                    a, _, b = rng[6:].partition("-")
+                    start = int(a) if a else 0
+                    end = min(int(b), size - 1) if b else size - 1
+                self.send_response(206 if partial else 200)
                 self.send_header("Content-Type", self.guess_type(str(target)))
                 self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(target.stat().st_size))
+                self.send_header("Accept-Ranges", "bytes")
+                if partial:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Content-Length", str(end - start + 1))
                 self.end_headers()
-                data = target.read_bytes()  # хендл закрывается сразу: файл не блокируется
-                self.wfile.write(data)
+                with open(target, "rb") as f:  # хендл закрывается сразу: файл не блокируется
+                    f.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        chunk = f.read(min(65536, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
                 return
             if self.path.split("?")[0] in ("/", "/index.html"):
                 html = (root / "player" / "index.html").read_bytes()
