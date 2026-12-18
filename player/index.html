@@ -47,7 +47,12 @@
                 border-radius: 4px; padding: 4px 8px; font-size: 14px; }
   .line input.selw { border-color: #ff6b35; }
   .rowph { position: absolute; top: 0; bottom: 0; width: 2px;
-           background: #ff6b35; pointer-events: none; }
+           background: #ff6b35; pointer-events: auto; cursor: ew-resize; }
+  .rowph::before { content: ''; position: absolute; top: 0; bottom: 0;
+                   left: -6px; right: -6px; }
+  .seekbar { width: min(1200px, 96vw); display: flex; gap: 10px; align-items: center; }
+  .seekbar input { flex: 1; accent-color: #ff6b35; }
+  .seekbar span { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
   .lineinputs { flex: 1; min-width: 0; display: flex; align-items: center; }
   .wcell { position: relative; flex-basis: 0; min-width: 36px;
            background: rgba(31,111,235,.16); border: 1px solid #21262d;
@@ -145,6 +150,10 @@
       </div>
       <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
     </aside>
+  </div>
+  <div class="seekbar">
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <span id="timelbl">0:00 / 0:00</span>
   </div>
   <div id="renderbox" hidden>
     <div class="pbar"><div id="renderfill"></div></div>
@@ -321,6 +330,36 @@ window.addEventListener('pointermove', ev => {
   renderKey = ''; render(audio.currentTime); showInsp();
 });
 window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
+
+// Перемотка: слайдер под редактором + тяга плейхеда по строке
+const seekEl = document.getElementById('seek');
+const timeLbl = document.getElementById('timelbl');
+seekEl.addEventListener('input', () => {
+  if (!audio.duration) return;
+  audio.currentTime = seekEl.value / 1000 * audio.duration;
+  renderKey = ''; render(audio.currentTime);
+});
+
+let seekDrag = null;
+function seekFromEv(ev) {
+  const li = [...document.querySelectorAll('#lines .line')].indexOf(seekDrag);
+  const line = eff[li];
+  if (!line) return;
+  const r = seekDrag.querySelector('.lineinputs').getBoundingClientRect();
+  const s = line[0].t, span = Math.max(0.5, line[line.length - 1].e - s);
+  const p = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+  audio.currentTime = s + p * span;
+  renderKey = ''; render(audio.currentTime);
+}
+document.addEventListener('pointerdown', ev => {
+  const ph = ev.target.closest('.rowph');
+  if (!ph) return;
+  ev.preventDefault();
+  seekDrag = ph.closest('.line');
+  seekFromEv(ev);
+});
+document.addEventListener('pointermove', ev => { if (seekDrag) seekFromEv(ev); });
+document.addEventListener('pointerup', () => { seekDrag = null; });
 
 // Плейхед по строчкам блока слов + выбор слова для инспектора
 let sel = null, rowPhs = [];
@@ -656,8 +695,10 @@ function toast(msg) {
 
 audio.addEventListener('play', tick);
 function tick() {
-  const t = audio.currentTime;
+  const t = audio.currentTime, d = audio.duration || 0;
   render(t);
+  seekEl.value = d ? t / d * 1000 : 0;
+  timeLbl.textContent = fmt(t) + ' / ' + fmt(d);
   if (guide.src) {
     guide.playbackRate = audio.playbackRate;
     if (Math.abs(guide.currentTime - t) > 0.3) guide.currentTime = t;
