@@ -39,11 +39,7 @@ def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
         return
     import os
     import subprocess
-    env = dict(os.environ)
-    if "HF_HOME" not in env:
-        cand = Path("D:/ai/huggingface/hub")
-        if cand.is_dir():
-            env["HF_HOME"] = str(cand)
+    env = dict(os.environ)  # HF_HOME как у юзера (дефолтный кэш HF); не хардкодим
     tmp = lyrics_dir / "words_aligned.json"
     r = subprocess.run([str(vpy), str(Path(__file__).with_name("wx_align.py")),
                         str(out / "vocals.wav"), str(lyrics_dir / "words.json"),
