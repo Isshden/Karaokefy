@@ -159,7 +159,12 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         loop = (["-stream_loop", "-1"] if bg.suffix.lower() in VIDEO_EXT
                 else ["-loop", "1", "-framerate", str(fps)])
         bgargs = [*loop, "-i", str(bg)]
-        vf_extra = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=brightness=-0.08,"
+        if bg.suffix.lower() in VIDEO_EXT:
+            vf_extra = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=brightness=-0.08,"
+        else:
+            vf_extra = ("scale=1280:720:force_original_aspect_ratio=decrease,"
+                        "pad=1280:720:(ow-iw)/2:(oh-ih)/2,color=0x0d1117,"
+                        "eq=brightness=-0.08,")
     else:
         bgargs = ["-f", "lavfi", "-i", BG_GRADIENT]
         vf_extra = ""

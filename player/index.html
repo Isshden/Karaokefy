@@ -523,6 +523,8 @@ function clearBg() {
   box.style.backgroundImage = '';
   box.style.backgroundSize = '';
   box.style.backgroundPosition = '';
+  box.style.backgroundColor = '';
+  box.style.backgroundRepeat = '';
   const v = box.querySelector('video'); if (v) v.remove();
   document.getElementById('bgoverlay').hidden = true;
 }
@@ -539,8 +541,10 @@ function setBg(url, isVideo) {
   } else {
     box.style.backgroundImage =
       `linear-gradient(rgba(13,17,23,.55),rgba(13,17,23,.55)), url("${url}")`;
-    box.style.backgroundSize = 'cover';
+    box.style.backgroundSize = 'contain';
+    box.style.backgroundRepeat = 'no-repeat';
     box.style.backgroundPosition = 'center';
+    box.style.backgroundColor = '#0d1117';
   }
 }
 
