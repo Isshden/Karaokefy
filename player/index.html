@@ -82,9 +82,11 @@
   .seekbar input { flex: 1; accent-color: #ff6b35; }
   .seekbar span { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
   .lineinputs { flex: 1; min-width: 0; position: relative; height: 28px; }
-  .wcell { position: absolute; top: 0; bottom: 0; min-width: 24px;
+  .wcell { position: absolute; top: 0; bottom: 0; min-width: 24px; z-index: 1;
            background: rgba(31,111,235,.16); border: 1px solid #21262d;
            border-radius: 4px; }
+  .wave { position: absolute; inset: 0; z-index: 0; pointer-events: none;
+          width: 100%; height: 100%; }
   .wcell.sel { outline: 1px solid #ff6b35; }
   .wcell input { width: 100%; border: 0; background: transparent; flex: none; }
   .wcell input:focus { outline: none; }
@@ -333,6 +335,9 @@ function renderEdit() {
     row.appendChild(t);
     const inputs = document.createElement('div');
     inputs.className = 'lineinputs';
+    const cv = document.createElement('canvas');
+    cv.className = 'wave';  // огибающая аудио в окне строки
+    inputs.appendChild(cv);
     // строка = временной отрезок [S, E]: окно инвариантно при сдвиге слов
     // (растёт монотонно), ширины абсолютные (% от span) — соседи стоят на месте
     const win = lineWins[li];
@@ -375,6 +380,7 @@ function renderEdit() {
     host.appendChild(row);
   });
   markSel(); updateRowPh(audio.currentTime);
+  requestAnimationFrame(drawWaves);
 }
 
 // Ячейка слова = блок тайминга: ширина пропорциональна времени,
@@ -586,6 +592,11 @@ function clampWord(li, wi, t, e) {
   const hi = wi < line.length - 1 ? line[wi + 1].t : Infinity;
   t = Math.max(lo, Math.min(t, hi - 0.05));
   e = Math.max(t + 0.05, Math.min(e, hi));
+  const win = lineWins[li];  // окно строки инвариантно: соседи не едут
+  if (win) {
+    t = Math.max(t, win.s);
+    e = Math.min(e, Math.max(win.e, t + 0.05));
+  }
   return [t, e];
 }
 
@@ -670,6 +681,7 @@ async function loadTrack(t) {
   setLines(parseLRC(await (await fetch(bu + '/files/' + t.lrc)).text()), t.name);
   loaded = true;
   await applyStyle();
+  loadEnvelope(bu + '/files/' + t.audio);
 }
 
 // ─── Стиль: цвет текста + шрифт (превью живое, хранится в треке) ───
@@ -685,6 +697,7 @@ function setStyle(s) {
 }
 function pushStyle() {
   setStyle({ color: stcol.value, active: stacc.value, font: stfont.value });
+  drawWaves();
   if (trackName) fetch(base_url() + '/style', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, color: stcol.value,
@@ -698,6 +711,70 @@ async function applyStyle() {
     setStyle(await (await fetch(base_url() + '/style?t=' + encodeURIComponent(trackName))).json());
   } catch { setStyle({}); }
 }
+
+// ─── Огибающая аудио: пики по 5 мс, canvas per строка в её окне [S,E] ───
+let env = null;  // { peaks: Float32Array, rate: buckets/сек }
+async function loadEnvelope(url) {
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const actx = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await actx.decodeAudioData(buf);
+    const c0 = ab.getChannelData(0), c1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : c0;
+    const rate = 200;
+    const n = Math.max(1, Math.ceil(ab.duration * rate));
+    const peaks = new Float32Array(n);
+    const len = c0.length, step = Math.max(1, Math.floor(len / n));
+    // вокал-эмфазис: high-pass (вычитаем медленную среднюю) — бас/барабаны уходят
+    const W = Math.max(2, Math.round(ab.sampleRate / 250));
+    let sum = 0;
+    for (let i = 0; i < len; i++) {
+      const x = (c0[i] + c1[i]) / 2;
+      sum += x;
+      if (i >= W) sum -= (c0[i - W] + c1[i - W]) / 2;
+      const v = x - sum / W;
+      const av = v < 0 ? -v : v;
+      const b = (i / step) | 0;
+      if (av > peaks[b]) peaks[b] = av;
+    }
+    const sorted = Float32Array.from(peaks).sort();
+    const p95 = sorted[Math.floor(n * 0.95)] || 1;
+    for (let b = 0; b < n; b++) peaks[b] = Math.min(1, peaks[b] / p95);
+    env = { peaks, rate };
+    drawWaves();
+  } catch { env = null; }
+}
+function drawWaves() {
+  if (!env || !base.length) return;
+  const wa = getComputedStyle(document.documentElement).getPropertyValue('--wa').trim() || '#ff6b35';
+  document.querySelectorAll('#lines .line').forEach((row, li) => {
+    const cv = row.querySelector('canvas.wave');
+    const line = base[li];
+    if (!cv || !line || !line.length) return;
+    const win = lineWins[li];
+    const S = win ? win.s : line[0].t;
+    const E = win ? win.e : line[line.length - 1].e;
+    const span = Math.max(0.5, E - S);
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+    const mid = h / 2;
+    ctx.strokeStyle = wa; ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) {
+      const t = S + (x / w) * span;
+      const v = env.peaks[Math.round(t * env.rate)] || 0;
+      const hh = v * (mid - 1);
+      ctx.moveTo(x + 0.5, mid - hh);
+      ctx.lineTo(x + 0.5, mid + hh);
+    }
+    ctx.stroke();
+  });
+}
+window.addEventListener('resize', () => requestAnimationFrame(drawWaves));
 audio.addEventListener('error', () => toast('Ошибка аудио'));
 
 function togglePlay() {
