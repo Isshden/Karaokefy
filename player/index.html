@@ -16,13 +16,15 @@
            justify-content: center; }
   input[type=file] { color: #8b949e; }
   #tracksel { background: #21262d; color: #e6edf3; border: 1px solid #30363d;
-              border-radius: 6px; padding: 8px 12px; font-size: 14px; min-width: 340px; }
+              border-radius: 6px; padding: 8px 12px; font-size: 14px; width: 100%; }
   button { background: #238636; color: #fff; border: 0; border-radius: 6px;
            padding: 8px 16px; font-size: 14px; cursor: pointer; }
   button:hover { background: #2ea043; }
   button.alt { background: #1f6feb; }
   .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
-  #lyrics-prep { font-size: 30px; font-weight: 600; min-height: 60px; }
+  #lyrics-prep { font-size: 20px; font-weight: 600; min-height: 60px; width: 100%;
+                 background: #161b22; border: 1px solid #21262d; border-radius: 8px;
+                 padding: 14px; box-sizing: border-box; }
   #lyrics-sing { font-size: 54px; font-weight: 700; min-height: 150px; line-height: 1.3; }
   .ln { margin: 2px 0; }
   .ln:not(.cur) { opacity: .7; }
@@ -30,6 +32,11 @@
        color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
   #bar { width: min(900px, 92vw); accent-color: #238636; }
+  .edit-layout { display: flex; gap: 16px; width: min(1200px, 96vw); align-items: flex-start; }
+  .edit-left { display: flex; flex-direction: column; gap: 10px; width: 200px; flex-shrink: 0; }
+  .edit-left button { width: 100%; }
+  .edit-center { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
+  .edit-right { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; }
   .line { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   .line .t { color: #8b949e; font-size: 12px; width: 52px; font-variant-numeric: tabular-nums; }
   .line input { flex: 1; background: #161b22; border: 1px solid #21262d; color: #e6edf3;
@@ -86,31 +93,30 @@
 </div>
 
 <div id="editview">
-  <div class="panel">
-    <select id="tracksel"></select>
+  <div class="edit-layout">
+    <aside class="edit-left">
+      <select id="tracksel"></select>
+      <button id="play">Старт</button>
+      <button id="save">Сохранить</button>
+      <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
+        <span id="offsetv">0.0</span>c</label>
+      <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
+        <span id="speedv">1.00</span>×</label>
+    </aside>
+    <main class="edit-center">
+      <div id="lines"></div>
+    </main>
+    <aside class="edit-right">
+      <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера</div>
+      <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
+    </aside>
   </div>
-  <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера или локально</div>
-  <div class="panel">
-    <button id="play">▶ Play</button>
-    <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
-      <span id="offsetv">0.0</span>c</label>
-    <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
-      <span id="speedv">1.00</span>×</label>
-    <button id="apply" class="alt">Превью</button>
-    <button id="save">Сохранить</button>
-  </div>
-  <div class="panel">
-    <label>минус: <input type="file" id="audio" accept="audio/*"></label>
-    <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
-    <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
-  </div>
-  <div id="lines"></div>
 </div>
 
 <div id="sing">
   <div class="panel">
-    <button id="play2">▶ Петь</button>
-    <button id="guide" class="alt">подпевка off</button>
+    <button id="play2">Старт</button>
+    <button id="guide" class="alt">Вокал off</button>
     <button id="rec">● Запись</button>
   </div>
   <input type="range" id="bar" min="0" max="1000" value="0">
@@ -284,14 +290,7 @@ async function loadTrack(t) {
   audio.play().catch(() => {});
 }
 audio.addEventListener('error', () => toast('Ошибка аудио'));
-document.getElementById('audio').addEventListener('change', e => {
-  loaded = true;
-  audio.src = URL.createObjectURL(e.target.files[0]);
-});
-document.getElementById('lrc').addEventListener('change', async e => {
-  loaded = true;
-  setLines(parseLRC(await e.target.files[0].text()), null);
-});
+
 function togglePlay() {
   if (!audio.src) return alert('Загрузи минус');
   if (recCtx) recCtx.resume();
@@ -299,8 +298,17 @@ function togglePlay() {
 }
 document.getElementById('play').addEventListener('click', togglePlay);
 document.getElementById('play2').addEventListener('click', togglePlay);
+audio.addEventListener('play', () => {
+  document.getElementById('play').textContent = 'Стоп';
+  document.getElementById('play2').textContent = 'Стоп';
+  if (guideOn) guide.play();
+});
+audio.addEventListener('pause', () => {
+  document.getElementById('play').textContent = 'Старт';
+  document.getElementById('play2').textContent = 'Старт';
+});
 
-// Подпевка (guide vocal): vocals.wav синхронно с минусом
+// Вокал (guide vocal): vocals.wav синхронно с минусом
 const guide = new Audio();
 let guideOn = false;
 document.getElementById('guide').addEventListener('click', () => {
@@ -308,9 +316,8 @@ document.getElementById('guide').addEventListener('click', () => {
   guideOn = !guideOn;
   guide.muted = !guideOn;
   if (guideOn) { if (!audio.paused) guide.play(); } else guide.pause();
-  document.getElementById('guide').textContent = 'подпевка ' + (guideOn ? 'on' : 'off');
+  document.getElementById('guide').textContent = 'Вокал ' + (guideOn ? 'on' : 'off');
 });
-audio.addEventListener('play', () => { if (guideOn) guide.play(); });
 audio.addEventListener('pause', () => guide.pause());
 
 // Запись голоса поверх минуса
@@ -447,8 +454,9 @@ fetch(base_url() + '/status')
   .then(s => { if (s.state === 'running') pollGen(base_url()); })
   .catch(() => {});
 
-// Правка
-document.getElementById('apply').addEventListener('click', apply);
+// Правка: крутилки работают динамически
+offsetEl.addEventListener('input', apply);
+speedEl.addEventListener('input', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
   const bu = base_url();
