@@ -162,9 +162,29 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         if bg.suffix.lower() in VIDEO_EXT:
             vf_extra = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=brightness=-0.08,"
         else:
-            vf_extra = ("scale=1280:720:force_original_aspect_ratio=decrease,"
-                        "pad=1280:720:(ow-iw)/2:(oh-ih)/2,color=0x0d1117,"
-                        "eq=brightness=-0.08,")
+            import json
+            rule, rect = "fit", None
+            mj = bg.parent / "bg.json"
+            if mj.exists():
+                try:
+                    m = json.loads(mj.read_text(encoding="utf-8"))
+                    rule = m.get("rule") or "fit"
+                    rect = m.get("rect")
+                except Exception:
+                    pass
+            vf = ""
+            if rect:
+                x, y, w, h = rect
+                vf = f"crop=iw*{w}:ih*{h}:round(iw*{x}):round(ih*{y}),"
+            if rule == "stretch":
+                vf += "scale=1280:720,"
+            elif rule == "cover":
+                vf += ("scale=1280:720:force_original_aspect_ratio=increase,"
+                       "crop=1280:720,")
+            else:
+                vf += ("scale=1280:720:force_original_aspect_ratio=decrease,"
+                       "pad=1280:720:(ow-iw)/2:(oh-ih)/2,color=0x0d1117,")
+            vf_extra = vf + "eq=brightness=-0.08,"
     else:
         bgargs = ["-f", "lavfi", "-i", BG_GRADIENT]
         vf_extra = ""

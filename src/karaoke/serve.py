@@ -98,6 +98,16 @@ def tracks(out_dir: Path) -> list[dict]:
                        if (d / "other" / b).exists()), None)
             if bg:
                 entry["bg"] = bg
+                mj = d / "other" / "bg.json"
+                if mj.exists():
+                    try:
+                        m = json.loads(mj.read_text(encoding="utf-8"))
+                        if m.get("rule"):
+                            entry["bg_rule"] = m["rule"]
+                        if m.get("rect"):
+                            entry["bg_rect"] = m["rect"]
+                    except Exception:
+                        pass
             out.append(entry)
     return out
 
@@ -255,21 +265,26 @@ def make_handler(root: Path, cfg: dict):
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
                 name = Path(str(data.get("name", ""))).name
-                ext = str(data.get("ext", ".jpg")).lower()
-                if ext not in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mov"):
-                    self.send_error(400, "bad ext")
-                    return
                 out = cfg["out"] / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
                 other = out / "other"
                 other.mkdir(exist_ok=True)
-                (other / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
-                for b in BG_FILES[1:]:  # убираем старые варианты фона
-                    old = other / b
-                    if old.exists() and old.name != f"bg{ext}":
-                        old.unlink()
+                if data.get("data"):
+                    ext = str(data.get("ext", ".jpg")).lower()
+                    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mov"):
+                        self.send_error(400, "bad ext")
+                        return
+                    (other / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
+                    for b in BG_FILES[1:]:  # убираем старые варианты фона
+                        old = other / b
+                        if old.exists() and old.name != f"bg{ext}":
+                            old.unlink()
+                if data.get("rule") or data.get("rect"):
+                    (other / "bg.json").write_text(json.dumps(
+                        {"rule": data.get("rule", "fit"), "rect": data.get("rect")},
+                        ensure_ascii=False), encoding="utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()

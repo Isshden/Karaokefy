@@ -30,6 +30,17 @@
                         object-fit: cover; filter: brightness(.45); }
   #bgoverlay { position: absolute; inset: 0; background: rgba(13,17,23,.45);
                pointer-events: none; }
+  .bgbox canvas.bgcanv { width: 100%; display: block; filter: brightness(.92); }
+  .bgrow { display: flex; gap: 8px; align-items: center; }
+  #bgedit { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 60;
+             display: flex; align-items: center; justify-content: center; }
+  .bedpanel { background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+               padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .bedpanel canvas { max-width: 72vw; border-radius: 6px; cursor: crosshair; }
+  #bedprev { align-self: center; width: 320px; border: 1px solid #30363d; }
+  .berrules { display: flex; gap: 8px; }
+  .berrules button.sel { background: #f78c37; border-color: #f78c37; color: #0d1117; }
+  .bedbtns { display: flex; gap: 8px; justify-content: flex-end; }
   .ln { margin: 2px 0; }
   .ln:not(.cur) { opacity: .7; }
   .w { background-clip: text; -webkit-background-clip: text;
@@ -127,7 +138,6 @@
       <button id="play">Старт</button>
       <button id="guide" class="alt">Вокал off</button>
       <button id="save">Сохранить</button>
-      <button id="dl" class="alt">⬇ Скачать</button>
       <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
         <span id="offsetv">0.0</span>c</label>
       <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
@@ -154,7 +164,10 @@
         <div id="bgoverlay" hidden></div>
         <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера</div>
       </div>
-      <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
+      <div class="bgrow">
+        <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
+        <button id="bedopen" class="alt">✎ Фон</button>
+      </div>
     </aside>
   </div>
   <div class="seekbar">
@@ -168,6 +181,23 @@
 </div>
 
 <div id="toast"></div>
+
+<div id="bgedit" hidden>
+  <div class="bedpanel">
+    <b>Фон: область и заполнение</b>
+    <canvas id="bedcv"></canvas>
+    <canvas id="bedprev"></canvas>
+    <div class="berrules">
+      <button data-r="fit" class="sel">Вписать</button>
+      <button data-r="cover">Заполнить</button>
+      <button data-r="stretch">Растянуть</button>
+    </div>
+    <div class="bedbtns">
+      <button id="bedok">Применить</button>
+      <button id="bedcancel" class="alt">Отмена</button>
+    </div>
+  </div>
+</div>
 
 <script>
 function parseLRC(text) {
@@ -484,7 +514,8 @@ async function loadTrack(t) {
   const bu = base_url();
   audio.src = bu + '/files/' + t.audio;
   guide.src = t.vocals ? bu + '/files/' + t.vocals : '';
-  if (t.bg) setBg(bu + '/files/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+  if (t.bg) setBg(bu + '/files/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg),
+                  t.bg_rule, t.bg_rect);
   else clearBg();
   setLines(parseLRC(await (await fetch(bu + '/files/' + t.lrc)).text()), t.name);
   loaded = true;
@@ -517,40 +548,191 @@ document.getElementById('guide').addEventListener('click', () => {
 });
 audio.addEventListener('pause', () => guide.pause());
 
-// Фон предпросмотра (картинка/видео) — живой превью в блоке + сохранение в трек
+// Фон: превью картинки через canvas (rect+rule, как в рендере) + редактор области
+let bgImg = null, bgRule = 'fit', bgRect = null;
+
 function clearBg() {
   const box = document.querySelector('.bgbox');
-  box.style.backgroundImage = '';
-  box.style.backgroundSize = '';
-  box.style.backgroundPosition = '';
-  box.style.backgroundColor = '';
-  box.style.backgroundRepeat = '';
   const v = box.querySelector('video'); if (v) v.remove();
+  const c = box.querySelector('canvas.bgcanv'); if (c) c.remove();
   document.getElementById('bgoverlay').hidden = true;
 }
 
-function setBg(url, isVideo) {
+function drawResult(g, img, rule, rect, W, H) {
+  g.fillStyle = '#0d1117'; g.fillRect(0, 0, W, H);
+  let sx = 0, sy = 0, sw = img.width, sh = img.height;
+  if (rect) { sx = rect[0] * img.width; sy = rect[1] * img.height;
+              sw = rect[2] * img.width; sh = rect[3] * img.height; }
+  if (sw <= 0 || sh <= 0) return;
+  if (rule === 'stretch') g.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+  else {
+    const s = rule === 'cover' ? Math.max(W / sw, H / sh)
+                               : Math.min(W / sw, H / sh);
+    const dw = sw * s, dh = sh * s;
+    g.drawImage(img, sx, sy, sw, sh, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+}
+
+function bgPreviewCanvas(img) {
+  const cv = document.createElement('canvas');
+  cv.className = 'bgcanv'; cv.width = 1280; cv.height = 720;
+  drawResult(cv.getContext('2d'), img, bgRule, bgRect, 1280, 720);
+  return cv;
+}
+
+function setBg(url, isVideo, rule, rect) {
   clearBg();
   const box = document.querySelector('.bgbox');
   if (isVideo) {
+    bgImg = null;
     const v = document.createElement('video');
     v.src = url; v.muted = true; v.loop = true;
     v.autoplay = true; v.playsInline = true;
     box.prepend(v);
     document.getElementById('bgoverlay').hidden = false;
   } else {
-    box.style.backgroundImage =
-      `linear-gradient(rgba(13,17,23,.55),rgba(13,17,23,.55)), url("${url}")`;
-    box.style.backgroundSize = 'contain';
-    box.style.backgroundRepeat = 'no-repeat';
-    box.style.backgroundPosition = 'center';
-    box.style.backgroundColor = '#0d1117';
+    const img = new Image();
+    img.onload = () => {
+      bgImg = img; bgRule = rule || 'fit'; bgRect = rect || null;
+      box.prepend(bgPreviewCanvas(img));
+    };
+    img.src = url;
   }
 }
 
-document.getElementById('bgf').addEventListener('change', e => {
+// Редактор фона: тяни область (move/углы/новая), выбери правило, Применить
+const bed = document.getElementById('bgedit');
+const bedcv = document.getElementById('bedcv');
+const bedprev = document.getElementById('bedprev');
+let bedImg = null, bedRect = null, bedRule = 'fit',
+    bedMode = null, bedGrab = null, bedStart = null;
+const clamp01 = v => Math.min(1, Math.max(0, v));
+
+function bedDraw() {
+  if (!bedImg) return;
+  const s = Math.min(1, 640 / bedImg.width);
+  bedcv.width = bedImg.width * s; bedcv.height = bedImg.height * s;
+  const g = bedcv.getContext('2d');
+  g.drawImage(bedImg, 0, 0, bedcv.width, bedcv.height);
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, bedcv.width, bedcv.height);
+  if (bedRect) {
+    const x = bedRect[0] * bedcv.width, y = bedRect[1] * bedcv.height,
+          w = bedRect[2] * bedcv.width, h = bedRect[3] * bedcv.height;
+    g.drawImage(bedImg, bedRect[0] * bedImg.width, bedRect[1] * bedImg.height,
+                bedRect[2] * bedImg.width, bedRect[3] * bedImg.height,
+                x, y, w, h);
+    g.strokeStyle = '#f78c37'; g.lineWidth = 2;
+    g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  }
+  bedprev.width = 320; bedprev.height = 180;
+  drawResult(bedprev.getContext('2d'), bedImg, bedRule, bedRect, 320, 180);
+}
+
+function bedPos(e) {
+  const r = bedcv.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+}
+
+bedcv.addEventListener('pointerdown', e => {
+  if (!bedImg) return;
+  const [px, py] = bedPos(e);
+  bedStart = [px, py]; bedGrab = bedRect ? bedRect.slice() : null;
+  if (!bedRect) bedMode = 'new';
+  else {
+    const [x, y, w, h] = bedRect;
+    const near = (cx, cy) => Math.abs(px - cx) < 0.04 && Math.abs(py - cy) < 0.04;
+    if (near(x, y)) bedMode = 'tl';
+    else if (near(x + w, y)) bedMode = 'tr';
+    else if (near(x, y + h)) bedMode = 'bl';
+    else if (near(x + w, y + h)) bedMode = 'br';
+    else if (px > x && px < x + w && py > y && py < y + h) bedMode = 'move';
+    else bedMode = 'new';
+  }
+  bedcv.setPointerCapture(e.pointerId);
+});
+bedcv.addEventListener('pointermove', e => {
+  if (!bedMode) return;
+  const [px, py] = bedPos(e);
+  if (bedMode === 'new') {
+    const x0 = clamp01(Math.min(bedStart[0], px)), y0 = clamp01(Math.min(bedStart[1], py));
+    const x1 = clamp01(Math.max(bedStart[0], px)), y1 = clamp01(Math.max(bedStart[1], py));
+    bedRect = [x0, y0, x1 - x0, y1 - y0];
+  } else if (bedMode === 'move') {
+    const dx = clamp01(bedGrab[0] + px - bedStart[0]) - bedGrab[0];
+    const dy = clamp01(bedGrab[1] + py - bedStart[1]) - bedGrab[1];
+    bedRect = [bedGrab[0] + dx, bedGrab[1] + dy, bedGrab[2], bedGrab[3]];
+  } else {
+    const anchors = { tl: [bedGrab[0] + bedGrab[2], bedGrab[1] + bedGrab[3]],
+                      tr: [bedGrab[0], bedGrab[1] + bedGrab[3]],
+                      bl: [bedGrab[0] + bedGrab[2], bedGrab[1]],
+                      br: [bedGrab[0], bedGrab[1]] };
+    const [ax, ay] = anchors[bedMode];
+    const cx = clamp01(px), cy = clamp01(py);
+    bedRect = [Math.min(ax, cx), Math.min(ay, cy),
+               Math.abs(cx - ax), Math.abs(cy - ay)];
+  }
+  bedDraw();
+});
+bedcv.addEventListener('pointerup', () => { bedMode = null; });
+
+document.querySelectorAll('.berrules button').forEach(b =>
+  b.addEventListener('click', () => {
+    bedRule = b.dataset.r;
+    document.querySelectorAll('.berrules button')
+      .forEach(x => x.classList.toggle('sel', x === b));
+    bedDraw();
+  }));
+
+function openBgEditor(img) {
+  bedImg = img;
+  if (!bedRect) bedRect = [0.1, 0.1, 0.8, 0.8];
+  bed.hidden = false;
+  bedDraw();
+}
+document.getElementById('bedopen').addEventListener('click', () => {
+  if (!bgImg) return toast('Сначала выбери фон');
+  bedRect = bgRect; bedRule = bgRule;
+  document.querySelectorAll('.berrules button')
+    .forEach(x => x.classList.toggle('sel', x.dataset.r === bedRule));
+  openBgEditor(bgImg);
+});
+document.getElementById('bedcancel').addEventListener('click', () => { bed.hidden = true; });
+document.getElementById('bedok').addEventListener('click', async () => {
+  bed.hidden = true;
+  bgRule = bedRule; bgRect = bedRect;
+  if (bgImg) {
+    const box = document.querySelector('.bgbox');
+    const old = box.querySelector('canvas.bgcanv'); if (old) old.remove();
+    box.prepend(bgPreviewCanvas(bgImg));
+  }
+  if (trackName) {
+    await fetch(base_url() + '/bg', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: trackName, rule: bgRule, rect: bgRect })
+    });
+    toast('Фон сохранён в треке');
+  }
+});
+
+document.getElementById('bgf').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  setBg(URL.createObjectURL(f), f.type.startsWith('video'));
+  if (f.type.startsWith('video')) { setBg(URL.createObjectURL(f), true); return; }
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => { setBg(url, false); openBgEditor(img); };
+  img.src = url;
+  if (trackName) {  // файл сразу на сервер, правило — при «Применить»
+    const b64 = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(r.result.split(',')[1]);
+      r.readAsDataURL(f);
+    });
+    const ext = '.' + f.name.split('.').pop().toLowerCase();
+    await fetch(base_url() + '/bg', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: trackName, ext, data: b64 })
+    });
+  }
 });
 
 // Генерация через сервер
@@ -624,34 +806,9 @@ fetch(base_url() + '/status')
 offsetEl.addEventListener('input', apply);
 speedEl.addEventListener('input', apply);
 
-// Скачать трек zip-ом в загрузки браузера
-document.getElementById('dl').addEventListener('click', async () => {
-  if (!trackName) return toast('Трек не выбран');
-  const r = await fetch(base_url() + '/download?name=' + encodeURIComponent(trackName));
-  if (!r.ok) return toast('Ошибка скачивания');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(await r.blob());
-  a.download = trackName + '.zip';
-  a.click();
-  URL.revokeObjectURL(a.href);
-});
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
   const bu = base_url();
-  const bgf = document.getElementById('bgf');
-  if (bgf.files.length) {
-    const f = bgf.files[0];
-    const b64 = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result.split(',')[1]);
-      r.readAsDataURL(f);
-    });
-    const ext = '.' + f.name.split('.').pop().toLowerCase();
-    await fetch(bu + '/bg', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: trackName, ext, data: b64 })
-    });
-  }
   const r = await fetch(bu + '/save', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })
