@@ -228,6 +228,7 @@ function parseLRC(text) {
 const audio = new Audio();
 const lyricsPrep = document.getElementById('lyrics-prep');
 let base = [];        // оригинальные тайминги + текущий текст
+let lineWins = [];    // окно строки [s, e]: инвариант при сдвиге слов (растёт монотонно)
 let eff = [];         // применённые offset/speed
 let renderKey = '';
 let trackName = null;
@@ -308,9 +309,13 @@ function renderEdit() {
     row.appendChild(t);
     const inputs = document.createElement('div');
     inputs.className = 'lineinputs';
-    // строка = фиксированный временной отрезок: ширины абсолютные (% от span),
-    // сдвиг одного слова не пересчитывает остальные
-    const S = line[0].t, span = Math.max(0.5, line[line.length - 1].e - S);
+    // строка = временной отрезок [S, E]: окно инвариантно при сдвиге слов
+    // (растёт монотонно), ширины абсолютные (% от span) — соседи стоят на месте
+    const win = lineWins[li];
+    const S = win ? Math.min(win.s, line[0].t) : line[0].t;
+    const E = win ? Math.max(win.e, line[line.length - 1].e) : line[line.length - 1].e;
+    lineWins[li] = { s: S, e: E };
+    const span = Math.max(0.5, E - S);
     line.forEach((w, wi) => {
       if (wi > 0) {
         const gap = document.createElement('div');
@@ -360,8 +365,11 @@ function startDrag(ev, li, wi, mode) {
   ev.preventDefault(); ev.stopPropagation();
   sel = { li, wi }; markSel(); showInsp();
   const lb = base[li];
+  const win = lineWins[li];
+  const S = win ? Math.min(win.s, lb[0].t) : lb[0].t;
+  const E = win ? Math.max(win.e, lb[lb.length - 1].e) : lb[lb.length - 1].e;
   drag = { li, wi, mode, row: document.querySelectorAll('#lines .line')[li],
-           span: Math.max(0.5, lb[lb.length - 1].e - lb[0].t),
+           span: Math.max(0.5, E - S),
            x0: ev.clientX, t0: lb[wi].t, e0: lb[wi].e };
 }
 
@@ -416,6 +424,7 @@ function moveWord(sli, swi, dli0, idx) {
   }
   if (sli === dli0 && idx > swi) idx -= 1;
   base[dli].splice(idx, 0, wobj);
+  lineWins = [];  // структура изменилась — окна пересчитать
   sel = { li: dli, wi: idx };
   apply();
 }
@@ -441,7 +450,10 @@ window.addEventListener('pointermove', ev => {
     // Своя строка без Shift: тяга = сдвиг тайминга слова (t и e вместе)
     wdrag.target = null;
     const lb = base[wdrag.li];
-    const span = Math.max(0.5, lb[lb.length - 1].e - lb[0].t);
+    const win = lineWins[wdrag.li];
+    const S = win ? Math.min(win.s, lb[0].t) : lb[0].t;
+    const E = win ? Math.max(win.e, lb[lb.length - 1].e) : lb[lb.length - 1].e;
+    const span = Math.max(0.5, E - S);
     const r = wdrag.cell.parentElement.getBoundingClientRect();
     const dx = (ev.clientX - wdrag.x0) / r.width * span;
     const [t2, e2] = clampWord(wdrag.li, wdrag.wi, wdrag.t0 + dx, wdrag.e0 + dx);
@@ -536,10 +548,13 @@ function updateRowPh(t) {
   if (!eff || !eff.length || !rowPhs.length) return;
   let idx = 0;
   for (let i = 0; i < eff.length; i++) {
-    if (eff[i][0].t <= t) idx = i; else break;
+    const line = eff[i];
+    if (!line || !line.length) continue;  // строка без слов (между перестроением)
+    if (line[0].t <= t) idx = i; else break;
   }
   rowPhs.forEach((ph, i) => {
     const line = eff[i];
+    if (!line || !line.length) { ph.hidden = true; return; }
     const s = line[0].t, e = line[line.length - 1].e;
     if (i === idx && e > s) {
       const p = Math.min(1, Math.max(0, (t - s) / (e - s)));
@@ -591,6 +606,7 @@ function setLines(lines, name) {
     t: w.t, w: w.w,
     e: w.e != null ? w.e : (line[i + 1] ? line[i + 1].t : w.t + 0.4)
   })));
+  lineWins = [];  // структура изменилась — окна пересчитать
   trackName = name; sel = null;
   apply();
 }
