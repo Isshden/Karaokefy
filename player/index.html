@@ -67,12 +67,6 @@
   <button id="tab-sing" class="tab">🎤 Караоке</button>
 </div>
 
-<div class="panel">
-  <input id="server" value="http://127.0.0.1:8765" size="22">
-  <select id="tracksel"><option value="">— сервер —</option></select>
-  <button id="loadsrv">Из сервера</button>
-</div>
-
 <div id="genview">
   <div class="panel">
     <input id="gensrc" placeholder="YouTube-ссылка, ytsearch1:запрос или путь к файлу" size="46">
@@ -235,41 +229,42 @@ function setLines(lines, name) {
   apply();
 }
 
+function base_url() {
+  return location.protocol.startsWith('http')
+    ? location.origin.replace(/\/$/, '') : 'http://127.0.0.1:8765';
+}
+
 async function trackList() {
-  const base_url = document.getElementById('server').value.replace(/\/$/, '');
-  return (await fetch(base_url + '/tracks.json')).json();
+  return (await fetch(base_url() + '/tracks.json')).json();
 }
 
-async function refreshList() {
-  const list = await trackList();
-  document.getElementById('tracksel').innerHTML =
-    list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
-  return list;
+let loaded = false;
+async function autoLoadFirst() {
+  if (loaded) return;
+  try {
+    const list = await trackList();
+    if (list.length) await loadTrack(list[0]);
+    else toast('Треков пока нет — сгенерируй');
+  } catch { toast('Сервер не отвечает'); }
 }
 
-document.getElementById('loadsrv').addEventListener('click', async () => {
-  try { toast(`Треков: ${(await refreshList()).length}`); }
-  catch { toast('Сервер не отвечает'); }
-});
 async function loadTrack(t) {
-  const base_url = document.getElementById('server').value.replace(/\/$/, '');
-  audio.src = base_url + '/out/' + t.audio;
-  guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
-  if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+  const bu = base_url();
+  audio.src = bu + '/out/' + t.audio;
+  guide.src = t.vocals ? bu + '/out/' + t.vocals : '';
+  if (t.bg) setBg(bu + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
   else clearBg();
-  setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
+  setLines(parseLRC(await (await fetch(bu + '/out/' + t.lrc)).text()), t.name);
+  loaded = true;
   audio.play().catch(() => {});
 }
-document.getElementById('tracksel').addEventListener('change', async () => {
-  toast('Загрузка трека…');
-  try { loadTrack((await trackList())[+document.getElementById('tracksel').value]); }
-  catch { toast('Ошибка загрузки трека'); }
-});
 audio.addEventListener('error', () => toast('Ошибка аудио'));
 document.getElementById('audio').addEventListener('change', e => {
+  loaded = true;
   audio.src = URL.createObjectURL(e.target.files[0]);
 });
 document.getElementById('lrc').addEventListener('change', async e => {
+  loaded = true;
   setLines(parseLRC(await e.target.files[0].text()), null);
 });
 function togglePlay() {
@@ -318,8 +313,8 @@ document.getElementById('rec').addEventListener('click', async () => {
       r.onload = () => res(r.result.split(',')[1]);
       r.readAsDataURL(blob);
     });
-    const base_url = document.getElementById('server').value.replace(/\/$/, '');
-    const r = await fetch(base_url + '/record', {
+    const bu = base_url();
+    const r = await fetch(bu + '/record', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: trackName, data: b64 })
     });
@@ -389,10 +384,9 @@ function pollGen(base_url) {
       if (s.state === 'done') {
         clearInterval(genTimer);
         toast('Готово: ' + (s.track || ''));
-        const list = await refreshList().catch(() => []);
+        const list = await trackList().catch(() => []);
         const idx = list.findIndex(t => t.name === s.track);
         if (idx >= 0) {
-          document.getElementById('tracksel').value = String(idx);
           setMode('edit');
           loadTrack(list[idx]).catch(() => {});
         }
@@ -407,9 +401,9 @@ function pollGen(base_url) {
 document.getElementById('geng').addEventListener('click', async () => {
   const source = document.getElementById('gensrc').value.trim();
   if (!source) return toast('Введи источник');
-  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const bu = base_url();
   try {
-    const r = await fetch(base_url + '/generate', {
+    const r = await fetch(bu + '/generate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source,
                              lang: document.getElementById('genlang').value || null })
@@ -417,21 +411,21 @@ document.getElementById('geng').addEventListener('click', async () => {
     if (r.status === 409) return toast('Уже генерируется');
     if (!r.ok) return toast('Ошибка запуска');
     toast('Генерация пошла…');
-    pollGen(base_url);
+    pollGen(bu);
   } catch { toast('Сервер не отвечает'); }
 });
 
 // если генерация уже идёт — подключаемся к логу
-fetch(document.getElementById('server').value.replace(/\/$/, '') + '/status')
+fetch(base_url() + '/status')
   .then(r => r.json())
-  .then(s => { if (s.state === 'running') pollGen(document.getElementById('server').value.replace(/\/$/, '')); })
+  .then(s => { if (s.state === 'running') pollGen(base_url()); })
   .catch(() => {});
 
 // Правка
 document.getElementById('apply').addEventListener('click', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
-  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const bu = base_url();
   const bgf = document.getElementById('bgf');
   if (bgf.files.length) {
     const f = bgf.files[0];
@@ -441,12 +435,12 @@ document.getElementById('save').addEventListener('click', async () => {
       r.readAsDataURL(f);
     });
     const ext = '.' + f.name.split('.').pop().toLowerCase();
-    await fetch(base_url + '/bg', {
+    await fetch(bu + '/bg', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: trackName, ext, data: b64 })
     });
   }
-  const r = await fetch(base_url + '/save', {
+  const r = await fetch(bu + '/save', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })
   });
@@ -460,7 +454,9 @@ function setMode(m) {
     document.getElementById('tab-' + k).classList.toggle('on', m === k);
 }
 document.getElementById('tab-gen').addEventListener('click', () => setMode('gen'));
-document.getElementById('tab-edit').addEventListener('click', () => setMode('edit'));
+document.getElementById('tab-edit').addEventListener('click', () => {
+  setMode('edit'); autoLoadFirst();
+});
 document.getElementById('tab-sing').addEventListener('click', () => setMode('sing'));
 
 function toast(msg) {
