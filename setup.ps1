@@ -32,5 +32,15 @@ $idx = if ($args[0] -eq 'gpu') { 'cu128' } else { 'cpu' }
 echo '[4/4] requirements'
 & $PY -m pip install -q -r requirements.txt
 
+if ($args -contains 'wx') {
+  echo '[wx] whisperx env .venv-wx'
+  if (!(Test-Path .venv-wx\Scripts\python.exe)) {
+    & $PY -m pip install -q virtualenv
+    & $PY -m virtualenv .venv-wx
+    & .venv-wx\Scripts\python.exe -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+    & .venv-wx\Scripts\python.exe -m pip install -q whisperx==3.8.6 ctranslate2==4.8.2
+  }
+}
+
 Remove-Item _tmp -Recurse -Force -ErrorAction SilentlyContinue
 echo '=== Done. Run run.bat ==='

@@ -6,7 +6,10 @@
 
 1. `git clone <repo>` → двойной клик по **`install.bat`**: свой Python 3.12 в `runtime\` + ffmpeg в `bin\` (системный Python не нужен и не трогается); torch CPU (`install.bat gpu` — для NVIDIA), demucs, faster-whisper, yt-dlp, Pillow.
 2. Двойной клик по **`run.bat`** — сервер + плеер; при первом треке whisper скачает модель (~150 МБ, один раз).
-3. Опционально: whisperx-выравнивание в `.venv-wx` (точнее тайминги); без него — ASR-тайминги, `--no-wx` форсирует fallback.
+3. Опционально: whisperx-выравнивание (точнее тайминги слов) — `install.bat wx`:
+   отдельный `.venv-wx` (virtualenv из runtime-python, torch 2.8 CPU + whisperx
+   3.8.6 + ctranslate2 4.8.2); модели добираются при первом выравнивании.
+   Без него — ASR-тайминги, `--no-wx` форсирует fallback.
 
 В плеере три вкладки сверху:
 - **🎬 Генерация**: вставляешь ссылку/файл → «Сгенерить» → прогресс-бар со
