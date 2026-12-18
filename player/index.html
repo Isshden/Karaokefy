@@ -22,9 +22,10 @@
   .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
   #lyrics-prep { font-size: 22px; min-height: 60px; }
   #lyrics-sing { font-size: 40px; min-height: 120px; }
-  .w { color: #6e7681; cursor: pointer; }
-  .w.done { color: #e6edf3; }
-  .w.active { color: #3fb950; text-shadow: 0 0 12px rgba(63,185,80,.6); }
+  .ln { margin: 2px 0; }
+  .ln:not(.cur) { opacity: .35; }
+  .w { background-clip: text; -webkit-background-clip: text;
+       color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
   #bar { width: min(900px, 92vw); accent-color: #238636; }
   #prep .edit { width: min(900px, 92vw); border-top: 1px solid #21262d;
@@ -119,7 +120,7 @@ const timeEl = document.getElementById('time');
 const editEl = document.getElementById('edit');
 let base = [];        // оригинальные тайминги + текущий текст
 let eff = [];         // применённые offset/speed
-let curLine = -1;
+let renderKey = '';
 let trackName = null;
 
 const offsetEl = document.getElementById('offset');
@@ -136,30 +137,49 @@ function apply() {
   document.getElementById('speedv').textContent = sp.toFixed(2);
   audio.playbackRate = sp;
   eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w })));
-  curLine = -1; render(audio.currentTime); renderEdit();
+  renderKey = ''; render(audio.currentTime); renderEdit();
+}
+
+let curSpans = [];
+
+function wordFill(s, t, w, end) {
+  if (t >= end) s.style.background = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
+  else if (t >= w.t) {
+    const p = Math.min(1, (t - w.t) / Math.max(0.05, end - w.t)) * 100;
+    s.style.background = `linear-gradient(90deg,#3fb950 ${p}%,#6e7681 ${p}%)`;
+  } else s.style.background = 'linear-gradient(90deg,#6e7681,#6e7681)';
 }
 
 function render(t) {
   if (!eff || !eff.length) return;
   let idx = eff.findIndex(l => l[l.length - 1].t >= t);
   if (idx === -1) idx = eff.length - 1;
-  const line = eff[idx];
-  if (idx !== curLine) {
-    curLine = idx;
+  const from = Math.max(0, idx - 1), to = Math.min(eff.length, idx + 2);
+  const key = from + '|' + idx + '|' + to;
+  if (key !== renderKey) {
+    renderKey = key;
+    curSpans = [];
     for (const el of [lyricsPrep, lyricsSing]) {
-      el.innerHTML = line.map((x, i) =>
-        `<span class="w" data-i="${i}">${x.w}</span>`).join(' ');
-      el.querySelectorAll('.w').forEach(s =>
-        s.onclick = () => { audio.currentTime = line[+s.dataset.i].t; });
+      el.innerHTML = '';
+      for (let li = from; li < to; li++) {
+        const div = document.createElement('div');
+        div.className = 'ln' + (li === idx ? ' cur' : '');
+        eff[li].forEach((w, i) => {
+          const s = document.createElement('span');
+          s.className = 'w';
+          s.textContent = w.w;
+          s.onclick = () => { audio.currentTime = w.t; };
+          const next = eff[li][i + 1];
+          const end = next ? next.t : w.t + 0.4;
+          if (li !== idx) wordFill(s, li < idx ? 1e9 : -1e9, w, end);
+          div.appendChild(s);
+          if (li === idx) curSpans.push([s, w, end]);
+        });
+        el.appendChild(div);
+      }
     }
   }
-  for (const el of [lyricsPrep, lyricsSing]) {
-    el.querySelectorAll('.w').forEach((s, i) => {
-      const w = line[i], next = line[i + 1];
-      const end = next ? next.t : w.t + 0.4;
-      s.className = 'w ' + (t >= end ? 'done' : t >= w.t ? 'active' : '');
-    });
-  }
+  for (const [s, w, end] of curSpans) wordFill(s, t, w, end);
 }
 
 function renderEdit() {
@@ -177,7 +197,7 @@ function renderEdit() {
       inp.oninput = () => {
         w.w = inp.value;
         if (eff && eff[li]) eff[li][wi].w = inp.value;
-        curLine = -1; render(audio.currentTime);
+        renderKey = ''; render(audio.currentTime);
       };
       row.appendChild(inp);
     });
