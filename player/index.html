@@ -36,8 +36,10 @@
              display: flex; align-items: center; justify-content: center; }
   #bgedit[hidden] { display: none; }
   .bedpanel { background: #161b22; border: 1px solid #30363d; border-radius: 10px;
-               padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-  .bedpanel canvas { max-width: 72vw; border-radius: 6px; cursor: crosshair; }
+               padding: 14px; display: flex; flex-direction: column; gap: 10px;
+               max-height: 94vh; overflow: auto; }
+  .bedpanel canvas { max-width: 72vw; max-height: 60vh; border-radius: 6px;
+                     cursor: crosshair; }
   #bedprev { align-self: center; width: 320px; border: 1px solid #30363d; }
   .berrules { display: flex; gap: 8px; }
   .berrules button.sel { background: #f78c37; border-color: #f78c37; color: #0d1117; }
@@ -520,7 +522,6 @@ async function loadTrack(t) {
   else clearBg();
   setLines(parseLRC(await (await fetch(bu + '/files/' + t.lrc)).text()), t.name);
   loaded = true;
-  audio.play().catch(() => {});
 }
 audio.addEventListener('error', () => toast('Ошибка аудио'));
 
