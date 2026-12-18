@@ -18,6 +18,7 @@ if errorlevel 1 (
 )
 set PYTHONPATH=src
 set PYTHONUTF8=1
+set HF_HOME=%CD%\models\hf
 start "" http://127.0.0.1:8765/
 "%PY%" -u -m karaoke --serve out --port 8765
 pause

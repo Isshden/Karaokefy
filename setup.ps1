@@ -3,6 +3,14 @@ Set-Location $PSScriptRoot
 $PY = Join-Path $PSScriptRoot 'runtime\python.exe'
 $FFBIN = Join-Path $PSScriptRoot 'bin\ffmpeg\bin'
 
+# Всё вооружаем в проект: pip-кэш, TEMP (распаковка wheel), HF-кэш моделей —
+# системный диск C: не трогаем (на нём может не быть места).
+$env:PIP_CACHE_DIR = Join-Path $PSScriptRoot '_cache\pip'
+$env:TEMP = Join-Path $PSScriptRoot '_tmp'
+$env:TMP = $env:TEMP
+$env:HF_HOME = Join-Path $PSScriptRoot 'models\hf'
+New-Item -ItemType Directory -Force $env:TEMP, $env:PIP_CACHE_DIR, $env:HF_HOME | Out-Null
+
 if (!(Test-Path $PY)) {
   echo '[1/4] Python 3.12 embeddable into runtime\'
   New-Item -ItemType Directory -Force _tmp | Out-Null
@@ -35,10 +43,11 @@ echo '[4/4] requirements'
 echo '[wx] whisperx env .venv-wx'
 if (!(Test-Path .venv-wx\Scripts\python.exe)) {
   & $PY -m pip install -q virtualenv
-  & $PY -m virtualenv .venv-wx
+  & $PY -m virtualenv --app-data _cache\vx .venv-wx
   & .venv-wx\Scripts\python.exe -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
   & .venv-wx\Scripts\python.exe -m pip install -q whisperx==3.8.6 ctranslate2==4.8.2
 }
 
 Remove-Item _tmp -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item _cache -Recurse -Force -ErrorAction SilentlyContinue
 echo '=== Done. Run run.bat ==='

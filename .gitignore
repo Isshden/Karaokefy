@@ -4,6 +4,8 @@ __pycache__/
 runtime/
 bin/
 _tmp/
+_cache/
+models/
 out/
 _src/
 *.wav

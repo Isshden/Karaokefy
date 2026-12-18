@@ -16,6 +16,11 @@ from pathlib import Path
 
 from . import download, separate, transcribe, lrc, lyrics_source, state
 
+# HF-кэш моделей (whisper/whisperx) по-дефолту в проект — на C: может не быть
+# места; юзерский HF_HOME важнее дефолта.
+import os
+os.environ.setdefault("HF_HOME", str(Path(__file__).resolve().parents[2] / "models" / "hf"))
+
 
 def _slug(name: str) -> str:
     return re.sub(r"[^\w\- ]", "", name or "track").strip().replace(" ", "_")[:60]
@@ -39,7 +44,7 @@ def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
         return
     import os
     import subprocess
-    env = dict(os.environ)  # HF_HOME как у юзера (дефолтный кэш HF); не хардкодим
+    env = dict(os.environ)  # HF_HOME уже выставлен на уровне cli (кэш в проекте)
     tmp = lyrics_dir / "words_aligned.json"
     r = subprocess.run([str(vpy), str(Path(__file__).with_name("wx_align.py")),
                         str(out / "vocals.wav"), str(lyrics_dir / "words.json"),
