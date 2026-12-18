@@ -20,10 +20,10 @@
   button:hover { background: #2ea043; }
   button.alt { background: #1f6feb; }
   .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
-  #lyrics-prep { font-size: 22px; min-height: 60px; }
-  #lyrics-sing { font-size: 40px; min-height: 120px; }
+  #lyrics-prep { font-size: 30px; font-weight: 600; min-height: 60px; }
+  #lyrics-sing { font-size: 54px; font-weight: 700; min-height: 150px; line-height: 1.3; }
   .ln { margin: 2px 0; }
-  .ln:not(.cur) { opacity: .35; }
+  .ln:not(.cur) { opacity: .7; }
   .w { background-clip: text; -webkit-background-clip: text;
        color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
@@ -163,11 +163,11 @@ function apply() {
 let curSpans = [];
 
 function wordFill(s, t, w, end) {
-  if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
+  if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,#ff6b35,#ff6b35)';
   else if (t >= w.t) {
     const p = Math.min(1, (t - w.t) / Math.max(0.05, end - w.t)) * 100;
-    s.style.backgroundImage = `linear-gradient(90deg,#3fb950 ${p}%,#6e7681 ${p}%)`;
-  } else s.style.backgroundImage = 'linear-gradient(90deg,#6e7681,#6e7681)';
+    s.style.backgroundImage = `linear-gradient(90deg,#ffd43b ${p}%,#e6edf3 ${p}%)`;
+  } else s.style.backgroundImage = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
 }
 
 function render(t) {
