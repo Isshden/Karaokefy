@@ -83,6 +83,102 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
     return out_mp4
 
 
+def _font(size: int):
+    from PIL import ImageFont
+    for name in ("arialbd.ttf", "arial.ttf", "DejaVuSans-Bold.ttf"):
+        for d in ("C:/Windows/Fonts/", ""):
+            p = d + name
+            try:
+                return ImageFont.truetype(p, size)
+            except OSError:
+                continue
+    return ImageFont.load_default(size)
+
+
+def render_frames(instrumental: Path, lines, out_mp4: Path,
+                  bg: Path | None = None, fps: int = 30, progress=None) -> Path:
+    """Видео с текстом как в превью: непрерывная волна закраски по каждому слову.
+
+    Кадры текста — PNG-sequence поверх фона; закраска = точный CSS-градиент превью."""
+    import shutil
+    import subprocess
+    from PIL import Image, ImageDraw
+
+    dur = _duration(instrumental)
+    n_frames = max(1, int(dur * fps))
+    tmp = out_mp4.parent / "_frames"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir()
+    W, ZONE = 1280, 200
+    Y_TOP, Y_BOT = 40, 110
+    font = _font(48)
+    WHITE = (230, 237, 243, 255)
+    ORANGE = (255, 107, 53, 255)
+
+    def draw_line(d, line, y, t):
+        widths = [font.getlength(w.text) for w in line]
+        total = sum(widths) + 12 * (len(line) - 1)
+        x = (W - total) / 2
+        for w, wd in zip(line, widths):
+            d.text((x, y), w.text, font=font, fill=WHITE)
+            d.text((x, y), w.text, font=font, fill=ORANGE)
+            f = min(1.0, max(0.0, (t - w.start) / max(0.05, w.end - w.start)))
+            if f < 1.0:
+                d.rectangle((x + wd * f, y - 4, x + wd + 4, y + 60), fill=(0, 0, 0, 0))
+            x += wd + 12
+
+    for i in range(n_frames):
+        t = i / fps
+        idx = 0
+        for j, line in enumerate(lines):
+            if line[0].start <= t:
+                idx = j
+        img = Image.new("RGBA", (W, ZONE), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        draw_line(d, lines[idx], Y_TOP, t)
+        if idx + 1 < len(lines):
+            draw_line(d, lines[idx + 1], Y_BOT, -1)  # upcoming: только белый
+        img.save(tmp / f"{i:05d}.png", compress_level=1)
+        if progress:
+            progress((i + 1) / n_frames)
+
+    if bg:
+        bg = Path(bg)
+        loop = (["-stream_loop", "-1"] if bg.suffix.lower() in VIDEO_EXT
+                else ["-loop", "1", "-framerate", str(fps)])
+        bgargs = [*loop, "-i", str(bg)]
+        vf_extra = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=brightness=-0.08,"
+    else:
+        bgargs = ["-f", "lavfi", "-i", BG_GRADIENT]
+        vf_extra = ""
+    encodings = [["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"],
+                 ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p"]]
+    last_err = b""
+    for enc in encodings:
+        cmd = (["ffmpeg", "-y", *bgargs, "-i", str(instrumental),
+                "-framerate", str(fps), "-i", str(tmp / "%05d.png"),
+                "-filter_complex",
+                f"[0:v]{vf_extra}overlay=0:480:format=auto[v]",
+                "-map", "[v]", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
+                "-shortest"] + enc + ["-progress", "pipe:1", "-nostats", str(out_mp4)])
+        import tempfile
+        with tempfile.TemporaryFile() as errf:
+            r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
+            for raw in r.stdout:
+                pass
+            rc = r.wait()
+            errf.seek(0)
+            last_err = errf.read()
+        if rc == 0:
+            shutil.rmtree(tmp, ignore_errors=True)
+            if progress:
+                progress(1.0)
+            return out_mp4
+    shutil.rmtree(tmp, ignore_errors=True)
+    raise RuntimeError(last_err.decode("utf-8", "ignore")[-500:])
+
+
 def find_bg(out: Path) -> Path | None:
     """Фон, сохранённый из плеера (other/bg.jpg / bg.mp4 …) — для --render."""
     for b in BG_FILES:

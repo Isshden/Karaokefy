@@ -76,11 +76,9 @@ def _render_track(out: Path, lines) -> None:
         groups = [[Word(w["w"], w["t"],
                         w["e"] if w.get("e") is not None else w["t"] + 0.4)
                    for w in line] for line in lines if line]
-        ass = R.write_ass(groups, out / "lyrics" / "lyrics.ass",
-                          title=out.name, gap=0.4)
         bg = R.find_bg(out)
-        R.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4", bg=bg,
-                       progress=lambda f: state.GEN.update(progress=f))
+        R.render_frames(out / "instrumental.wav", groups, out / "karaoke.mp4",
+                        bg=bg, progress=lambda f: state.GEN.update(progress=f))
         state.GEN.update(state="done", progress=1.0)
     except Exception as e:
         state.GEN.update(state="error", error=str(e))
