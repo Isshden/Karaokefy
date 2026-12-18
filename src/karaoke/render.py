@@ -95,16 +95,6 @@ def _font(size: int):
     return ImageFont.load_default(size)
 
 
-def _screen_size() -> tuple[int, int]:
-    """Размер основного экрана — видео должно занимать весь монитор."""
-    try:
-        import ctypes
-        u = ctypes.windll.user32
-        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
-    except Exception:
-        return 1280, 720
-
-
 def render_frames(instrumental: Path, lines, out_mp4: Path,
                   bg: Path | None = None, fps: int = 30, progress=None,
                   size: tuple[int, int] | None = None) -> Path:
@@ -121,7 +111,7 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
     if tmp.exists():
         shutil.rmtree(tmp)
     tmp.mkdir()
-    W, H = size or _screen_size()
+    W, H = size or (1920, 1080)  # универсальная 16:9 — плеер сам масштабит под монитор
     W -= W % 2
     H -= H % 2
     ZONE = round(H * 200 / 720)

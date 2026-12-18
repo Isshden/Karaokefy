@@ -576,8 +576,7 @@ function drawResult(g, img, rule, rect, W, H) {
 }
 
 function screenAspect() {
-  const aw = window.screen.width || 16, ah = window.screen.height || 9;
-  return [1280, Math.max(360, Math.round(1280 * ah / aw))];
+  return [1280, 720];  // финал всегда 16:9, плеер масштабит под монитор
 }
 
 function bgPreviewCanvas(img) {
