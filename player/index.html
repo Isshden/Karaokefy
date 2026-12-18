@@ -28,8 +28,6 @@
        color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
   #bar { width: min(900px, 92vw); accent-color: #238636; }
-  #prep .edit { width: min(900px, 92vw); border-top: 1px solid #21262d;
-                padding-top: 14px; margin-top: 8px; }
   .line { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   .line .t { color: #8b949e; font-size: 12px; width: 52px; font-variant-numeric: tabular-nums; }
   .line input { flex: 1; background: #161b22; border: 1px solid #21262d; color: #e6edf3;
@@ -53,17 +51,19 @@
            z-index: -2; filter: brightness(.45); }
   #bgoverlay { position: fixed; inset: 0; background: rgba(13,17,23,.45);
                z-index: -1; pointer-events: none; }
-  body[data-mode=prep] #sing { display: none; }
-  body[data-mode=sing] #prep { display: none; }
-  #prep, #sing { display: flex; flex-direction: column; align-items: center;
-                 gap: 14px; width: 100%; }
+  body[data-mode=gen] #editview, body[data-mode=gen] #sing { display: none; }
+  body[data-mode=edit] #genview, body[data-mode=edit] #sing { display: none; }
+  body[data-mode=sing] #genview, body[data-mode=sing] #editview { display: none; }
+  #genview, #editview, #sing { display: flex; flex-direction: column; align-items: center;
+                               gap: 14px; width: 100%; }
 </style>
 </head>
-<body data-mode="prep">
+<body data-mode="gen">
 <h1>Karaokefy</h1>
 
 <div class="tabs">
-  <button id="tab-prep" class="tab on">🎛 Подготовка</button>
+  <button id="tab-gen" class="tab on">🎬 Генерация</button>
+  <button id="tab-edit" class="tab">✏️ Редактирование</button>
   <button id="tab-sing" class="tab">🎤 Караоке</button>
 </div>
 
@@ -73,7 +73,7 @@
   <button id="loadsrv">Из сервера</button>
 </div>
 
-<div id="prep">
+<div id="genview">
   <div class="panel">
     <input id="gensrc" placeholder="YouTube-ссылка, ytsearch1:запрос или путь к файлу" size="46">
     <select id="genlang"><option value="">auto</option><option value="ru">ru</option><option value="en">en</option></select>
@@ -87,27 +87,25 @@
     <div id="pstatus"></div>
     <details><summary>лог</summary><pre id="genlog"></pre></details>
   </div>
+</div>
+
+<div id="editview">
   <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера или локально</div>
   <div class="panel">
     <button id="play">▶ Play</button>
-    <details id="edit" hidden>
-      <summary>Правка / фон / сохранение</summary>
-      <div class="panel">
-        <label>минус: <input type="file" id="audio" accept="audio/*"></label>
-        <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
-        <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
-      </div>
-      <div class="panel">
-        <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
-          <span id="offsetv">0.0</span>c</label>
-        <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
-          <span id="speedv">1.00</span>×</label>
-        <button id="apply" class="alt">Превью</button>
-        <button id="save">Сохранить</button>
-      </div>
-      <div id="lines"></div>
-    </details>
+    <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
+      <span id="offsetv">0.0</span>c</label>
+    <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
+      <span id="speedv">1.00</span>×</label>
+    <button id="apply" class="alt">Превью</button>
+    <button id="save">Сохранить</button>
   </div>
+  <div class="panel">
+    <label>минус: <input type="file" id="audio" accept="audio/*"></label>
+    <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
+    <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
+  </div>
+  <div id="lines"></div>
 </div>
 
 <div id="sing">
@@ -145,7 +143,6 @@ const lyricsPrep = document.getElementById('lyrics-prep');
 const lyricsSing = document.getElementById('lyrics-sing');
 const bar = document.getElementById('bar');
 const timeEl = document.getElementById('time');
-const editEl = document.getElementById('edit');
 let base = [];        // оригинальные тайминги + текущий текст
 let eff = [];         // применённые offset/speed
 let renderKey = '';
@@ -235,7 +232,6 @@ function renderEdit() {
 
 function setLines(lines, name) {
   base = lines; trackName = name;
-  editEl.hidden = false;
   apply();
 }
 
@@ -255,19 +251,19 @@ document.getElementById('loadsrv').addEventListener('click', async () => {
   try { toast(`Треков: ${(await refreshList()).length}`); }
   catch { toast('Сервер не отвечает'); }
 });
-document.getElementById('tracksel').addEventListener('change', async () => {
+async function loadTrack(t) {
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  audio.src = base_url + '/out/' + t.audio;
+  guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
+  if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+  else clearBg();
+  setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
+  audio.play().catch(() => {});
+}
+document.getElementById('tracksel').addEventListener('change', async () => {
   toast('Загрузка трека…');
-  try {
-    const list = await trackList();
-    const t = list[+document.getElementById('tracksel').value];
-    audio.src = base_url + '/out/' + t.audio;
-    guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
-    if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
-    else clearBg();
-    setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
-    audio.play().catch(() => {});
-  } catch { toast('Ошибка загрузки трека'); }
+  try { loadTrack((await trackList())[+document.getElementById('tracksel').value]); }
+  catch { toast('Ошибка загрузки трека'); }
 });
 audio.addEventListener('error', () => toast('Ошибка аудио'));
 document.getElementById('audio').addEventListener('change', e => {
@@ -393,7 +389,13 @@ function pollGen(base_url) {
       if (s.state === 'done') {
         clearInterval(genTimer);
         toast('Готово: ' + (s.track || ''));
-        refreshList().catch(() => {});
+        const list = await refreshList().catch(() => []);
+        const idx = list.findIndex(t => t.name === s.track);
+        if (idx >= 0) {
+          document.getElementById('tracksel').value = String(idx);
+          setMode('edit');
+          loadTrack(list[idx]).catch(() => {});
+        }
       } else if (s.state === 'error') {
         clearInterval(genTimer);
         toast('Ошибка генерации');
@@ -454,10 +456,11 @@ document.getElementById('save').addEventListener('click', async () => {
 // Режимы
 function setMode(m) {
   document.body.dataset.mode = m;
-  document.getElementById('tab-prep').classList.toggle('on', m === 'prep');
-  document.getElementById('tab-sing').classList.toggle('on', m === 'sing');
+  for (const k of ['gen', 'edit', 'sing'])
+    document.getElementById('tab-' + k).classList.toggle('on', m === k);
 }
-document.getElementById('tab-prep').addEventListener('click', () => setMode('prep'));
+document.getElementById('tab-gen').addEventListener('click', () => setMode('gen'));
+document.getElementById('tab-edit').addEventListener('click', () => setMode('edit'));
 document.getElementById('tab-sing').addEventListener('click', () => setMode('sing'));
 
 function toast(msg) {
