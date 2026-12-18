@@ -95,8 +95,19 @@ def _font(size: int):
     return ImageFont.load_default(size)
 
 
+def _screen_size() -> tuple[int, int]:
+    """Размер основного экрана — видео должно занимать весь монитор."""
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+    except Exception:
+        return 1280, 720
+
+
 def render_frames(instrumental: Path, lines, out_mp4: Path,
-                  bg: Path | None = None, fps: int = 30, progress=None) -> Path:
+                  bg: Path | None = None, fps: int = 30, progress=None,
+                  size: tuple[int, int] | None = None) -> Path:
     """Видео с текстом как в превью: непрерывная волна закраски по каждому слову.
 
     Кадры текста — PNG-sequence поверх фона; закраска = точный CSS-градиент превью."""
@@ -110,9 +121,16 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
     if tmp.exists():
         shutil.rmtree(tmp)
     tmp.mkdir()
-    W, ZONE = 1280, 200
-    Y_TOP, Y_BOT = 40, 110
-    font = _font(48)
+    W, H = size or _screen_size()
+    W -= W % 2
+    H -= H % 2
+    ZONE = round(H * 200 / 720)
+    Y_TOP = round(ZONE * 40 / 200)
+    Y_BOT = round(ZONE * 110 / 200)
+    fbase = max(16, round(48 * H / 720))
+    font = _font(fbase)
+    overlay_y = H - ZONE - round(H * 40 / 720)
+    margin = round(W * 60 / 1280)
     WHITE = (230, 237, 243, 255)
     ORANGE = (255, 107, 53, 255)
 
@@ -123,8 +141,8 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         ld, md = ImageDraw.Draw(layer), ImageDraw.Draw(mask)
         widths = [font.getlength(w.text) for w in line]
         total = sum(widths) + 12 * (len(line) - 1)
-        if total > W - 60:  # длинная строка: шрифт уменьшается, чтобы влезть в кадр
-            fnt = _font(max(24, int(48 * (W - 60) / total)))
+        if total > W - margin:  # длинная строка: шрифт уменьшается, чтобы влезть в кадр
+            fnt = _font(max(24, int(fbase * (W - margin) / total)))
             widths = [fnt.getlength(w.text) for w in line]
             total = sum(widths) + 12 * (len(line) - 1)
         else:
@@ -160,7 +178,8 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
                 else ["-loop", "1", "-framerate", str(fps)])
         bgargs = [*loop, "-i", str(bg)]
         if bg.suffix.lower() in VIDEO_EXT:
-            vf_extra = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,eq=brightness=-0.08,"
+            vf_extra = (f"scale={W}:{H}:force_original_aspect_ratio=increase,"
+                        f"crop={W}:{H},eq=brightness=-0.08,")
         else:
             import json
             rule, rect = "fit", None
@@ -177,13 +196,13 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
                 x, y, w, h = rect
                 vf = f"crop=iw*{w}:ih*{h}:round(iw*{x}):round(ih*{y}),"
             if rule == "stretch":
-                vf += "scale=1280:720,"
+                vf += f"scale={W}:{H},"
             elif rule == "cover":
-                vf += ("scale=1280:720:force_original_aspect_ratio=increase,"
-                       "crop=1280:720,")
+                vf += (f"scale={W}:{H}:force_original_aspect_ratio=increase,"
+                       f"crop={W}:{H},")
             else:
-                vf += ("scale=1280:720:force_original_aspect_ratio=decrease,"
-                       "pad=1280:720:(ow-iw)/2:(oh-ih)/2,color=0x0d1117,")
+                vf += (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
+                       f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,color=0x0d1117,")
             vf_extra = vf + "eq=brightness=-0.08,"
     else:
         bgargs = ["-f", "lavfi", "-i", BG_GRADIENT]
@@ -195,7 +214,7 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         cmd = (["ffmpeg", "-y", *bgargs, "-i", str(instrumental),
                 "-framerate", str(fps), "-i", str(tmp / "%05d.png"),
                 "-filter_complex",
-                f"[0:v]{vf_extra}overlay=0:480:format=auto[v]",
+                f"[0:v]{vf_extra}overlay=0:{overlay_y}:format=auto[v]",
                 "-map", "[v]", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
                 "-shortest"] + enc + ["-progress", "pipe:1", "-nostats", str(out_mp4)])
         import tempfile

@@ -575,10 +575,16 @@ function drawResult(g, img, rule, rect, W, H) {
   }
 }
 
+function screenAspect() {
+  const aw = window.screen.width || 16, ah = window.screen.height || 9;
+  return [1280, Math.max(360, Math.round(1280 * ah / aw))];
+}
+
 function bgPreviewCanvas(img) {
+  const [W, H] = screenAspect();
   const cv = document.createElement('canvas');
-  cv.className = 'bgcanv'; cv.width = 1280; cv.height = 720;
-  drawResult(cv.getContext('2d'), img, bgRule, bgRect, 1280, 720);
+  cv.className = 'bgcanv'; cv.width = W; cv.height = H;
+  drawResult(cv.getContext('2d'), img, bgRule, bgRect, W, H);
   return cv;
 }
 
@@ -626,8 +632,10 @@ function bedDraw() {
     g.strokeStyle = '#f78c37'; g.lineWidth = 2;
     g.strokeRect(x + 1, y + 1, w - 2, h - 2);
   }
-  bedprev.width = 320; bedprev.height = 180;
-  drawResult(bedprev.getContext('2d'), bedImg, bedRule, bedRect, 320, 180);
+  const [aw, ah] = screenAspect();
+  bedprev.width = 320; bedprev.height = Math.max(140, Math.round(320 * ah / aw));
+  drawResult(bedprev.getContext('2d'), bedImg, bedRule, bedRect,
+             bedprev.width, bedprev.height);
 }
 
 function bedPos(e) {
