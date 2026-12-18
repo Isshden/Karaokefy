@@ -194,6 +194,7 @@ function render(t) {
           if (li !== idx) wordFill(s, li < idx ? 1e9 : -1e9, w, end);
           div.appendChild(s);
           if (li === idx) curSpans.push([s, w, end]);
+          if (i < eff[li].length - 1) div.appendChild(document.createTextNode(' '));
         });
         el.appendChild(div);
       }
