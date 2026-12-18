@@ -36,9 +36,14 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
     events = []
     for line in lines:
         text = ""
-        for i, w in enumerate(line):
-            dur_cs = max(1, int((w.end - w.start) * 100))
-            text += "{\\k%d}" % dur_cs + w.text + (" " if i < len(line) - 1 else "")
+        line_start = line[0].start
+        for w in line:
+            n = max(1, len(w.text))
+            per = max(1, int((w.end - w.start) * 100) // n)
+            lead = max(0, int((w.start - line_start) * 100))
+            for j, ch in enumerate(w.text):
+                text += "{\\k%d}" % (lead if j == 0 else per) + ch
+            text += " "
         end = line[-1].end + 0.3
         events.append(
             f"Dialogue: 0,{_ass_time(line[0].start)},{_ass_time(end)},"
