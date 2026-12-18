@@ -117,16 +117,21 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
     ORANGE = (255, 107, 53, 255)
 
     def draw_line(d, line, y, t):
+        """Белый текст на img; оранжевая волна — отдельным слоем через маску."""
+        layer = Image.new("RGBA", (W, ZONE), (0, 0, 0, 0))
+        mask = Image.new("L", (W, ZONE), 0)
+        ld, md = ImageDraw.Draw(layer), ImageDraw.Draw(mask)
         widths = [font.getlength(w.text) for w in line]
         total = sum(widths) + 12 * (len(line) - 1)
         x = (W - total) / 2
         for w, wd in zip(line, widths):
             d.text((x, y), w.text, font=font, fill=WHITE)
-            d.text((x, y), w.text, font=font, fill=ORANGE)
             f = min(1.0, max(0.0, (t - w.start) / max(0.05, w.end - w.start)))
-            if f < 1.0:
-                d.rectangle((x + wd * f, y - 4, x + wd + 4, y + 60), fill=(0, 0, 0, 0))
+            if f > 0.0:
+                ld.text((x, y), w.text, font=font, fill=ORANGE)
+                md.rectangle((0, 0, int(x + wd * f), ZONE), fill=255)
             x += wd + 12
+        img.paste(layer, (0, 0), mask)
 
     for i in range(n_frames):
         t = i / fps
