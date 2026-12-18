@@ -156,7 +156,8 @@ def make_handler(root: Path, out_dir: Path):
                     if not line:
                         continue
                     word_lines.append(" ".join(
-                        _stamp(w["t"]) + w["w"] for w in line))
+                        _stamp(w["t"]) + (_stamp(w["e"]) if w.get("e") is not None else "")
+                        + w["w"] for w in line))
                     plain_lines.append(_stamp(line[0]["t"]) + " " +
                                        " ".join(w["w"] for w in line))
                 (out / "lyrics.lrc").write_text("\n".join(word_lines) + "\n",

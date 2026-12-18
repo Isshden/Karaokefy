@@ -35,7 +35,7 @@ def write_lrc(groups: list[list[Word]], out: Path, title: str = "",
     if title:
         content.append(f"[ti:{title}]")
     for line in lines:
-        parts = [_stamp(w.start) + w.text for w in line]
+        parts = [_stamp(w.start) + _stamp(w.end) + w.text for w in line]
         content.append(" ".join(parts))
     out.write_text("\n".join(content) + "\n", encoding="utf-8")
     return out

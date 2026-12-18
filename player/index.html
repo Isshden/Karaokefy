@@ -125,13 +125,14 @@
 function parseLRC(text) {
   const lines = [];
   for (const raw of text.split(/\r?\n/)) {
-    const re = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]([^\[]*)/g;
+    const re = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\](?:\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\])?([^\[]*)/g;
     let m;
     const words = [];
     while ((m = re.exec(raw))) {
       const t = parseInt(m[1]) * 60 + parseFloat(m[2]);
-      for (const w of m[3].trim().split(/\s+/).filter(Boolean))
-        words.push({ t, w });
+      const e = m[3] ? parseInt(m[3]) * 60 + parseFloat(m[4]) : null;
+      for (const w of m[5].trim().split(/\s+/).filter(Boolean))
+        words.push({ t, w, e });
     }
     if (words.length) lines.push(words);
   }
@@ -161,7 +162,7 @@ function apply() {
   document.getElementById('offsetv').textContent = off.toFixed(1);
   document.getElementById('speedv').textContent = sp.toFixed(2);
   audio.playbackRate = sp;
-  eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w })));
+  eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w, e: w.e != null ? w.e * sp + off : null })));
   renderKey = ''; render(audio.currentTime); renderEdit();
 }
 
@@ -197,8 +198,8 @@ function render(t) {
           s.textContent = w.w;
           s.onclick = () => { audio.currentTime = w.t; };
           const next = eff[li][i + 1];
-          const end = next ? next.t
-                    : (eff[li + 1] ? eff[li + 1][0].t : w.t + 0.4);
+          const end = w.e != null ? w.e
+                    : (next ? next.t : (eff[li + 1] ? eff[li + 1][0].t : w.t + 0.4));
           if (li !== idx) wordFill(s, li < idx ? 1e9 : -1e9, w, end);
           div.appendChild(s);
           if (li === idx) curSpans.push([s, w, end]);
