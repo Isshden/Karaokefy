@@ -207,7 +207,7 @@ function apply() {
   document.getElementById('speedv').textContent = sp.toFixed(2);
   audio.playbackRate = sp;
   eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w, e: w.e != null ? w.e * sp + off : null })));
-  renderKey = ''; render(audio.currentTime); renderEdit();
+  renderKey = ''; render(audio.currentTime); renderEdit(); showInsp();
 }
 
 let curSpans = [];
