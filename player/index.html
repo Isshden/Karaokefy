@@ -81,7 +81,6 @@
 <div id="genview">
   <div class="panel">
     <input id="gensrc" placeholder="YouTube-ссылка, ytsearch1:запрос или путь к файлу" size="46">
-    <input id="genout" placeholder="папка сохранения (по умолчанию out)" size="30">
     <select id="genlang"><option value="">auto</option><option value="ru">ru</option><option value="en">en</option></select>
     <button id="geng">Сгенерить</button>
   </div>
@@ -101,6 +100,7 @@
       <select id="tracksel"></select>
       <button id="play">Старт</button>
       <button id="save">Сохранить</button>
+      <button id="dl" class="alt">⬇ Скачать</button>
       <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
         <span id="offsetv">0.0</span>c</label>
       <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
@@ -445,8 +445,7 @@ document.getElementById('geng').addEventListener('click', async () => {
     const r = await fetch(bu + '/generate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source,
-                             lang: document.getElementById('genlang').value || null,
-                             out: document.getElementById('genout').value.trim() || null })
+                             lang: document.getElementById('genlang').value || null })
     });
     if (r.status === 409) return toast('Уже генерируется');
     if (!r.ok) return toast('Ошибка запуска');
@@ -464,6 +463,18 @@ fetch(base_url() + '/status')
 // Правка: крутилки работают динамически
 offsetEl.addEventListener('input', apply);
 speedEl.addEventListener('input', apply);
+
+// Скачать трек zip-ом в загрузки браузера
+document.getElementById('dl').addEventListener('click', async () => {
+  if (!trackName) return toast('Трек не выбран');
+  const r = await fetch(base_url() + '/download?name=' + encodeURIComponent(trackName));
+  if (!r.ok) return toast('Ошибка скачивания');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = trackName + '.zip';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
   const bu = base_url();

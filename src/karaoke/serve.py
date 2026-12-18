@@ -112,6 +112,29 @@ def make_handler(root: Path, cfg: dict):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if self.path.startswith("/download?"):
+                from urllib.parse import parse_qs, quote
+                name = Path(parse_qs(self.path.split("?", 1)[1])
+                            .get("name", [""])[0]).name
+                out = cfg["out"] / name
+                if not out.is_dir():
+                    self.send_error(404, "track not found")
+                    return
+                import io, zipfile
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                    for f in sorted(out.rglob("*")):
+                        if f.is_file():
+                            z.write(f, f.relative_to(out).as_posix())
+                data = buf.getvalue()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition",
+                                 "attachment; filename*=UTF-8''" + quote(name + ".zip"))
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path.startswith("/files/"):
                 from urllib.parse import unquote
                 rel = unquote(self.path[len("/files/"):])
@@ -145,10 +168,6 @@ def make_handler(root: Path, cfg: dict):
                 if state.GEN["state"] == "running":
                     self.send_error(409, "busy")
                     return
-                out = str(data.get("out", "") or "").strip()
-                if out:
-                    p = Path(out).resolve()
-                    cfg["out"] = p
                 opts = types.SimpleNamespace(
                     out=str(cfg["out"]), lang=data.get("lang") or None,
                     model="htdemucs", whisper="large-v3", gap=0.4,
