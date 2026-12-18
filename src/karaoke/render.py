@@ -14,7 +14,8 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Karaoke,Arial,48,&H00356bff,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,60,1
+Style: Karaoke,Arial,48,&H00356bff,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,140,1
+Style: Up,Arial,48,&H00f3ede6,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,70,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -54,10 +55,11 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
         t_end = s_next if s_next is not None else line[-1].end + 0.3
         events.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(t_end)},"
                       f"Karaoke,,0,0,140,,{fill_text(line)}")
-        # нижний слот: следующая строка белым, до своей границы
+        # нижний слот: следующая строка белым (style Up), до своего начала
         if s_next is not None:
+            plain = " ".join(w.text for w in lines[i + 1])
             events.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(s_next)},"
-                          f"Karaoke,,0,0,70,,{fill_text(lines[i + 1], int((s_next - s) * 100))}")
+                          f"Up,,0,0,70,,{plain}")
     header = ASS_HEADER.format(w=1280, h=720)
     if title:
         header += f"; {title}\n"
