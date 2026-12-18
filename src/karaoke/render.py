@@ -34,12 +34,12 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
     from .lrc import _group_lines
     lines = _group_lines(groups, gap, max_words)
 
-    def fill_text(line: list[Word]) -> str:
+    def fill_text(line: list[Word], offset_cs: int = 0) -> str:
         text, prev_end = "", line[0].start
         for w in line:
             n = max(1, len(w.text))
             per = max(1, int((w.end - w.start) * 100) // n)
-            lead = max(0, int((w.start - prev_end) * 100))
+            lead = max(0, int((w.start - prev_end) * 100)) + (offset_cs if w is line[0] else 0)
             for j, ch in enumerate(w.text):
                 text += "{\\k%d}" % (lead if j == 0 else per) + ch
             text += " "
@@ -48,19 +48,16 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
 
     events = []
     for i, line in enumerate(lines):
-        text = fill_text(line)
         s = line[0].start
         s_next = lines[i + 1][0].start if i + 1 < len(lines) else None
-        # верхний слот: строка i (для первой — сразу, дальше через секунду после конца предыдущей)
-        t_start = s if i == 0 else s + 1
-        t_end = (s_next + 1) if s_next is not None else line[-1].end + 0.3
-        events.append(f"Dialogue: 0,{_ass_time(t_start)},{_ass_time(t_end)},"
-                      f"Karaoke,,0,0,140,,{text}")
-        # нижний слот: upcoming строка i+1 видна, пока верхняя не прокрутилась
-        if i + 1 < len(lines):
-            b_start = s if i == 0 else lines[i][0].start + 1
-            events.append(f"Dialogue: 0,{_ass_time(b_start)},{_ass_time(s_next + 1)},"
-                          f"Karaoke,,0,0,70,,{fill_text(lines[i + 1])}")
+        # верхний слот: поющая строка, ровно на своём вокале
+        t_end = s_next if s_next is not None else line[-1].end + 0.3
+        events.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(t_end)},"
+                      f"Karaoke,,0,0,140,,{fill_text(line)}")
+        # нижний слот: следующая строка белым, до своей границы
+        if s_next is not None:
+            events.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(s_next)},"
+                          f"Karaoke,,0,0,70,,{fill_text(lines[i + 1], int((s_next - s) * 100))}")
     header = ASS_HEADER.format(w=1280, h=720)
     if title:
         header += f"; {title}\n"
