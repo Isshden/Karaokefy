@@ -55,12 +55,12 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
         t_start = s if i == 0 else s + 1
         t_end = (s_next + 1) if s_next is not None else line[-1].end + 0.3
         events.append(f"Dialogue: 0,{_ass_time(t_start)},{_ass_time(t_end)},"
-                      f"Karaoke,,0,0,110,,{text}")
+                      f"Karaoke,,0,0,140,,{text}")
         # нижний слот: upcoming строка i+1 видна, пока верхняя не прокрутилась
         if i + 1 < len(lines):
             b_start = s if i == 0 else lines[i][0].start + 1
             events.append(f"Dialogue: 0,{_ass_time(b_start)},{_ass_time(s_next + 1)},"
-                          f"Karaoke,,0,0,60,,{fill_text(lines[i + 1])}")
+                          f"Karaoke,,0,0,70,,{fill_text(lines[i + 1])}")
     header = ASS_HEADER.format(w=1280, h=720)
     if title:
         header += f"; {title}\n"
