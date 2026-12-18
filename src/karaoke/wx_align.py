@@ -7,8 +7,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
+
+os.environ.setdefault("MKL_NUM_THREADS", "2")  # при нехватке RAM не раздуваем арены
+os.environ.setdefault("OMP_NUM_THREADS", "2")
 
 import whisperx
 
