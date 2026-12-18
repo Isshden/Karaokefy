@@ -55,14 +55,19 @@ def process(source: str, args) -> None:
             lyrics_source.parse_synced(official["syncedLyrics"]))
         if args.no_align:
             groups, meta["lyrics_source"] = off_groups, f"lrclib:{official['id']}"
+            print(f"      -> официальные ({time.time() - t0:.0f}s)")
         else:
-            asr_words = [w for g in transcribe.transcribe(
+            asr_groups = transcribe.transcribe(
                 out / "vocals.wav", lang=args.lang, model_size=args.whisper,
                 progress=lambda f: state.GEN.update(progress=f))
-                for w in g]
-            groups = lyrics_source.align(off_groups, asr_words, args.gap, 9)
-            meta["lyrics_source"] = f"lrclib:{official['id']}+align"
-        print(f"      -> официальные + выравнивание ({time.time() - t0:.0f}s)")
+            asr_words = [w for g in asr_groups for w in g]
+            aligned = lyrics_source.align(off_groups, asr_words, args.gap, 9)
+            if aligned is None:
+                groups, meta["lyrics_source"] = asr_groups, "asr"
+                print(f"      -> lrclib не совпал, чистый ASR ({time.time() - t0:.0f}s)")
+            else:
+                groups, meta["lyrics_source"] = aligned, f"lrclib:{official['id']}+align"
+                print(f"      -> официальные + выравнивание ({time.time() - t0:.0f}s)")
     else:
         groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
                                        model_size=args.whisper,

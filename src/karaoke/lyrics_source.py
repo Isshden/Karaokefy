@@ -74,8 +74,10 @@ def split_title(title: str) -> tuple[str, str]:
 
 
 def align(official: list[list[Word]], asr_words: list[Word],
-          gap: float = 0.4, max_words: int = 9) -> list[list[Word]]:
-    """Выравниваем официальные слова по таймингам ASR (fuzzy-сопоставление)."""
+          gap: float = 0.4, max_words: int = 9) -> list[list[Word]] | None:
+    """Выравниваем официальные слова по таймингам ASR (fuzzy-сопоставление).
+    None — совпадение слабое (lrclib вернул чужой/translit текст): вызывающий
+    откатывается на чистый ASR."""
     import difflib
 
     off = [w for g in official for w in g]
@@ -85,11 +87,15 @@ def align(official: list[list[Word]], asr_words: list[Word],
         a=[_norm(w.text) for w in off], b=[_norm(w.text) for w in asr_words])
     starts: list[float | None] = [None] * len(off)
     ends: list[float | None] = [None] * len(off)
+    matched = 0
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal":
+            matched += i2 - i1
             for k in range(i2 - i1):
                 starts[i1 + k] = asr_words[j1 + k].start
                 ends[i1 + k] = asr_words[j1 + k].end
+    if matched / len(off) < 0.5:
+        return None
     # forward-fill: неотмеченные слова — сразу после последнего отметленного
     prev_s = prev_e = starts[0] if starts[0] is not None else 0.0
     for i in range(len(off)):

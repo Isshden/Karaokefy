@@ -162,11 +162,11 @@ function apply() {
 let curSpans = [];
 
 function wordFill(s, t, w, end) {
-  if (t >= end) s.style.background = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
+  if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
   else if (t >= w.t) {
     const p = Math.min(1, (t - w.t) / Math.max(0.05, end - w.t)) * 100;
-    s.style.background = `linear-gradient(90deg,#3fb950 ${p}%,#6e7681 ${p}%)`;
-  } else s.style.background = 'linear-gradient(90deg,#6e7681,#6e7681)';
+    s.style.backgroundImage = `linear-gradient(90deg,#3fb950 ${p}%,#6e7681 ${p}%)`;
+  } else s.style.backgroundImage = 'linear-gradient(90deg,#6e7681,#6e7681)';
 }
 
 function render(t) {
