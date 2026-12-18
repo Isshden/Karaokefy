@@ -42,20 +42,22 @@ def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
         return
     try:
         al = json.loads(tmp.read_text(encoding="utf-8"))
-        if len(al) != len(words):
-            print(f"      -> whisperx: words {len(al)}/{len(words)}, тайминги ASR")
-            return
-        shifts = sorted(abs(a["s"] - w.start) for a, w in zip(al, words))
-        if shifts[len(shifts) // 2] >= 3.0:
-            print("      -> whisperx: дрейф таймингов, тайминги ASR")
-            return
-        i = 0
-        for g in groups:
-            for w in g:
-                w.start, w.end = al[i]["s"], al[i]["e"]
+        norm = lambda s: s.lower().strip(".,!?\"' ")
+        pairs, i, j = [], 0, 0
+        while i < len(words) and j < len(al):
+            if norm(al[j]["w"]) == norm(words[i].text):
+                pairs.append((i, j))
                 i += 1
+                j += 1
+            else:
+                i += 1  # слово потерялось у whisperx — остаётся тайминг ASR
+        if len(pairs) < 0.8 * len(words):
+            print(f"      -> whisperx: совпало {len(pairs)}/{len(words)}, тайминги ASR")
+            return
+        for i, j in pairs:
+            words[i].start, words[i].end = al[j]["s"], al[j]["e"]
         meta["lyrics_source"] = f"{meta.get('lyrics_source', 'asr')}+whisperx"
-        print("      -> whisperx forced alignment")
+        print(f"      -> whisperx forced alignment ({len(pairs)}/{len(words)} слов)")
     finally:
         tmp.unlink(missing_ok=True)
 
