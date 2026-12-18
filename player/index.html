@@ -86,7 +86,7 @@
   </div>
   <div id="genbox" hidden>
     <div class="chips">
-      <span class="chip">Скачивание</span><span class="chip">Разделение</span><span class="chip">Слова</span><span class="chip">LRC</span>
+      <span class="chip">Скачивание</span><span class="chip">Разделение</span><span class="chip">Слова</span><span class="chip">LRC</span><span class="chip">Видео</span>
     </div>
     <div class="pbar"><div id="pfill"></div></div>
     <div id="pstatus"></div>
@@ -396,7 +396,7 @@ document.getElementById('bgf').addEventListener('change', e => {
 // Генерация через сервер
 const genlog = document.getElementById('genlog');
 const genbox = document.getElementById('genbox');
-const STAGE_NAMES = ['Скачивание', 'Разделение', 'Слова', 'LRC'];
+const STAGE_NAMES = ['Скачивание', 'Разделение', 'Слова', 'LRC', 'Видео'];
 let genTimer = null;
 
 function pollGen(base_url) {

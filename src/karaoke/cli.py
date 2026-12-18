@@ -91,6 +91,7 @@ def process(source: str, args) -> None:
     if args.render:
         from . import render
         print("[5/5] mp4-рендер (видео + минус + ASS)")
+        state.GEN.update(stage=5, progress=0.0)
         ass = render.write_ass(groups, out / "lyrics.ass", title=title, gap=args.gap)
         src = Path(source)
         if download.is_url(source):

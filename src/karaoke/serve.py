@@ -175,7 +175,7 @@ def make_handler(root: Path, cfg: dict):
                     asr_lyrics=bool(data.get("asr_lyrics", False)), no_align=False,
                     pitch=float(data.get("pitch", 0) or 0),
                     tempo=float(data.get("tempo", 1) or 1),
-                    bg=None, render=False)
+                    bg=None, render=True)
                 threading.Thread(target=_generate, args=(source, opts),
                                  daemon=True).start()
                 self.send_response(200)
