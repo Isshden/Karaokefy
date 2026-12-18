@@ -70,9 +70,14 @@ def process(source: str, args) -> None:
         from . import render
         print("[5/5] mp4-рендер (видео + минус + ASS)")
         ass = render.write_ass(groups, out / "lyrics.ass", title=title, gap=args.gap)
-        video = (download.download_video(source, work / "_src", args.cookies)
-                 if download.is_url(source) else Path(source))
-        mp4 = render.render(video, out / "instrumental.wav", ass, out / "karaoke.mp4")
+        src = Path(source)
+        if download.is_url(source):
+            video = download.download_video(source, work / "_src", args.cookies)
+            mp4 = render.render(video, out / "instrumental.wav", ass, out / "karaoke.mp4")
+        elif src.suffix.lower() in render.AUDIO_EXT:
+            mp4 = render.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4")
+        else:
+            mp4 = render.render(src, out / "instrumental.wav", ass, out / "karaoke.mp4")
         print(f"      -> {mp4} ({time.time() - t0:.0f}s)")
 
     print(f"Готово за {time.time() - t0:.0f}s -> {out}")

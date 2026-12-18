@@ -59,7 +59,27 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
     gpu = base + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", str(out_mp4)]
     r = subprocess.run(gpu, capture_output=True)
     if r.returncode != 0:
-        r = subprocess.run(base + ["-c:v", "libx264", "-crf", "21", str(out_mp4)],
+        r = subprocess.run(base + ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", str(out_mp4)],
+                           capture_output=True)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.decode("utf-8", "ignore")[-500:])
+    return out_mp4
+
+
+AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
+
+
+def render_audio(instrumental: Path, ass: Path, out_mp4: Path) -> Path:
+    """Видео из audio-only источника: тёмный фон + минус + burned ASS."""
+    ass_escaped = str(ass).replace("\\", "/").replace(":", "\\:")
+    vf = f"subtitles='{ass_escaped}'"
+    base = ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x10141c:s=1280x720:r=30",
+            "-i", str(instrumental), "-vf", vf, "-c:a", "aac", "-b:a", "192k",
+            "-shortest"]
+    gpu = base + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", str(out_mp4)]
+    r = subprocess.run(gpu, capture_output=True)
+    if r.returncode != 0:
+        r = subprocess.run(base + ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", str(out_mp4)],
                            capture_output=True)
         if r.returncode != 0:
             raise RuntimeError(r.stderr.decode("utf-8", "ignore")[-500:])

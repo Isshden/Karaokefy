@@ -41,6 +41,8 @@ Fallback: ASR (faster-whisper, word timestamps). `--asr-lyrics` принудит
 | `lyrics_plain.lrc` | line-level |
 | `karaoke.mp4` | (с `--render`) видео + минус + прожжённая подсветка |
 
+Audio-only источник (mp3/wav/flac…) → тот же mp4, но фон тёмный (видео не нужно).
+
 ## Пайплайн
 
 `yt-dlp → wav → demucs (two-stems, GPU/CPU) → lrclib / faster-whisper → LRC/ASS → плеер / mp4`
