@@ -64,6 +64,30 @@
             background: #161b22; border: 1px solid #21262d; border-radius: 6px;
             padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0; }
 
+  .insp { display: flex; gap: 8px; align-items: center; background: #161b22;
+          border: 1px solid #21262d; border-radius: 6px; padding: 6px 10px;
+          margin-bottom: 8px; font-size: 13px; flex-wrap: wrap; }
+  .insp input { width: 70px; background: #0d1117; border: 1px solid #30363d;
+                color: #e6edf3; border-radius: 4px; padding: 3px 6px; }
+  .insp button { padding: 3px 8px; font-size: 12px; }
+  #tlbox { width: min(1200px, 96vw); margin-top: 12px; }
+  .tlhead { display: flex; gap: 14px; align-items: center; color: #8b949e;
+            font-size: 12px; margin-bottom: 4px; flex-wrap: wrap; }
+  #tlwrap { overflow: auto; max-height: 180px; background: #161b22;
+            border: 1px solid #21262d; border-radius: 6px; }
+  #tlinner { position: relative; min-height: 24px; }
+  .tlrow { position: relative; height: 18px; margin: 3px 0; }
+  .tlword { position: absolute; top: 0; height: 18px; background: #1f6feb;
+            border-radius: 3px; color: #fff; font-size: 11px; line-height: 18px;
+            padding: 0 4px; box-sizing: border-box; white-space: nowrap;
+            overflow: hidden; cursor: grab; }
+  .tlword.sel { outline: 2px solid #ff6b35; outline-offset: 1px; }
+  .tlword .edge { position: absolute; top: 0; height: 18px; width: 5px;
+                  cursor: ew-resize; background: rgba(255,255,255,.3); }
+  .tlword .el { left: 0; } .tlword .er { right: 0; }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 2px;
+              background: #ff6b35; pointer-events: none; z-index: 5; }
+
   body[data-mode=gen] #editview, body[data-mode=gen] #sing { display: none; }
   body[data-mode=edit] #genview, body[data-mode=edit] #sing { display: none; }
   body[data-mode=sing] #genview, body[data-mode=sing] #editview { display: none; }
@@ -109,6 +133,15 @@
         <span id="speedv">1.00</span>×</label>
     </aside>
     <main class="edit-center">
+      <div id="insp" hidden>
+        <b id="inspw"></b>
+        <label>старт <input type="number" id="istart" step="0.05" min="0"></label>
+        <label>конец <input type="number" id="iend" step="0.05" min="0"></label>
+        <button class="alt" data-n="s-">старт −0.1</button>
+        <button class="alt" data-n="s+">старт +0.1</button>
+        <button class="alt" data-n="e-">конец −0.1</button>
+        <button class="alt" data-n="e+">конец +0.1</button>
+      </div>
       <div id="lines"></div>
     </main>
     <aside class="edit-right">
@@ -118,6 +151,13 @@
       </div>
       <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
     </aside>
+  </div>
+  <div id="tlbox">
+    <div class="tlhead">
+      <span>таймлайн: клик — выбрать · тяни блок — двигать · края — растянуть · двойной клик — к слову · тяни фон — перемотка</span>
+      <label>зум <input type="range" id="zoom" min="8" max="160" step="1" value="40"></label>
+    </div>
+    <div id="tlwrap"><div id="tlinner"></div></div>
   </div>
   <div id="renderbox" hidden>
     <div class="pbar"><div id="renderfill"></div></div>
@@ -180,7 +220,7 @@ function apply() {
   document.getElementById('speedv').textContent = sp.toFixed(2);
   audio.playbackRate = sp;
   eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w, e: w.e != null ? w.e * sp + off : null })));
-  renderKey = ''; render(audio.currentTime); renderEdit();
+  renderKey = ''; render(audio.currentTime); renderEdit(); renderTimeline();
 }
 
 let curSpans = [];
@@ -246,6 +286,7 @@ function renderEdit() {
       inp.oninput = () => {
         w.w = inp.value;
         if (eff && eff[li]) eff[li][wi].w = inp.value;
+        if (tlBlocks[li] && tlBlocks[li][wi]) tlBlocks[li][wi].textContent = inp.value;
         renderKey = ''; render(audio.currentTime);
       };
       row.appendChild(inp);
@@ -254,8 +295,137 @@ function renderEdit() {
   });
 }
 
+// Таймлайн: блоки слов, плейхед, drag-правка таймингов
+let sel = null, tlBlocks = [], drag = null;
+const tlwrap = document.getElementById('tlwrap');
+const tlinner = document.getElementById('tlinner');
+const zoomEl = document.getElementById('zoom');
+const pps = () => +zoomEl.value;
+
+function renderTimeline() {
+  tlinner.innerHTML = ''; tlBlocks = [];
+  const last = eff.length ? eff[eff.length - 1] : null;
+  const dur = Math.max(audio.duration || 0, last ? last[last.length - 1].e + 1 : 0, 1);
+  tlinner.style.width = Math.round(dur * pps()) + 'px';
+  eff.forEach((line, li) => {
+    const row = document.createElement('div'); row.className = 'tlrow';
+    const arr = [];
+    line.forEach((w, wi) => {
+      const b = document.createElement('div'); b.className = 'tlword';
+      b.textContent = w.w;
+      b.style.left = (w.t * pps()) + 'px';
+      b.style.width = Math.max(3, (w.e - w.t) * pps()) + 'px';
+      const el = document.createElement('div'); el.className = 'edge el';
+      const er = document.createElement('div'); er.className = 'edge er';
+      b.append(el, er);
+      b.onpointerdown = ev => startDrag(ev, li, wi, 'm');
+      el.onpointerdown = ev => startDrag(ev, li, wi, 'l');
+      er.onpointerdown = ev => startDrag(ev, li, wi, 'r');
+      b.ondblclick = () => { audio.currentTime = eff[li][wi].t; updatePlayhead(); };
+      row.appendChild(b); arr.push(b);
+    });
+    tlinner.appendChild(row); tlBlocks.push(arr);
+  });
+  const ph = document.createElement('div'); ph.id = 'playhead';
+  tlinner.appendChild(ph);
+  markSel(); updatePlayhead();
+}
+
+function markSel() {
+  tlBlocks.forEach(row => row.forEach(b => b.classList.remove('sel')));
+  if (sel && tlBlocks[sel.li] && tlBlocks[sel.li][sel.wi])
+    tlBlocks[sel.li][sel.wi].classList.add('sel');
+}
+
+function clampWord(li, wi, t, e) {
+  const line = base[li];
+  const lo = wi > 0 ? line[wi - 1].e : 0;
+  const hi = wi < line.length - 1 ? line[wi + 1].t : Infinity;
+  t = Math.max(lo, Math.min(t, hi - 0.05));
+  e = Math.max(t + 0.05, Math.min(e, hi));
+  return [t, e];
+}
+
+function startDrag(ev, li, wi, mode) {
+  ev.preventDefault(); ev.stopPropagation();
+  sel = { li, wi }; markSel(); showInsp();
+  const w = base[li][wi];
+  drag = { li, wi, mode, x0: ev.clientX, t0: w.t, e0: w.e };
+}
+
+window.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const d = (ev.clientX - drag.x0) / (pps() * +speedEl.value);
+  let t = drag.t0, e = drag.e0;
+  if (drag.mode === 'm') { t += d; e += d; }
+  else if (drag.mode === 'l') t += d; else e += d;
+  [t, e] = clampWord(drag.li, drag.wi, t, e);
+  base[drag.li][drag.wi].t = t; base[drag.li][drag.wi].e = e;
+  const w = eff[drag.li][drag.wi];
+  w.t = t * +speedEl.value + +offsetEl.value;
+  w.e = e * +speedEl.value + +offsetEl.value;
+  const b = tlBlocks[drag.li][drag.wi];
+  b.style.left = (w.t * pps()) + 'px';
+  b.style.width = Math.max(3, (w.e - w.t) * pps()) + 'px';
+  renderKey = ''; render(audio.currentTime); showInsp();
+});
+window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
+
+// тяга фона таймлайна = перемотка (как плейхед в видео-редакторе)
+tlwrap.addEventListener('pointerdown', ev => {
+  if (ev.target.closest('.tlword') || !audio.duration) return;
+  const x = ev.clientX - tlinner.getBoundingClientRect().left;
+  audio.currentTime = Math.max(0, Math.min(audio.duration, x / pps()));
+  updatePlayhead();
+});
+
+function updatePlayhead() {
+  const ph = tlinner.querySelector('#playhead');
+  if (!ph) return;
+  const x = audio.currentTime * pps();
+  ph.style.left = x + 'px';
+  if (!audio.paused) {
+    const w = tlwrap.clientWidth;
+    if (x < tlwrap.scrollLeft || x > tlwrap.scrollLeft + w - 40)
+      tlwrap.scrollLeft = Math.max(0, x - w / 2);
+  }
+}
+zoomEl.addEventListener('input', renderTimeline);
+
+// Инспектор выбранного слова: старт/конец руками + ±0.1
+const insp = document.getElementById('insp');
+function showInsp() {
+  if (!sel || !base[sel.li] || !base[sel.li][sel.wi]) { insp.hidden = true; return; }
+  const w = base[sel.li][sel.wi];
+  insp.hidden = false;
+  document.getElementById('inspw').textContent = '«' + w.w + '»';
+  document.getElementById('istart').value = w.t.toFixed(2);
+  document.getElementById('iend').value = w.e.toFixed(2);
+}
+function editInsp(field, delta) {
+  if (!sel) return;
+  const w = base[sel.li][sel.wi];
+  if (delta != null) { if (field === 't') w.t += delta; else w.e += delta; }
+  else {
+    const v = parseFloat(document.getElementById(field === 't' ? 'istart' : 'iend').value);
+    if (isNaN(v)) return;
+    if (field === 't') w.t = v; else w.e = v;
+  }
+  [w.t, w.e] = clampWord(sel.li, sel.wi, w.t, w.e);
+  apply();
+}
+document.getElementById('istart').addEventListener('change', () => editInsp('t'));
+document.getElementById('iend').addEventListener('change', () => editInsp('e'));
+const NUDGE = { 's-': ['t', -0.1], 's+': ['t', 0.1], 'e-': ['e', -0.1], 'e+': ['e', 0.1] };
+insp.querySelectorAll('button').forEach(b =>
+  b.addEventListener('click', () => editInsp(...NUDGE[b.dataset.n])));
+
 function setLines(lines, name) {
-  base = lines; trackName = name;
+  base = lines.map(line => line.map((w, i) => ({
+    t: w.t, w: w.w,
+    e: w.e != null ? w.e : (line[i + 1] ? line[i + 1].t : w.t + 0.4)
+  })));
+  trackName = name; sel = null;
   apply();
 }
 
@@ -557,7 +727,7 @@ function tick() {
   const t = audio.currentTime, d = audio.duration || 0;
   bar.value = d ? t / d * 1000 : 0;
   timeEl.textContent = fmt(t) + ' / ' + fmt(d);
-  render(t);
+  render(t); updatePlayhead();
   if (guide.src) {
     guide.playbackRate = audio.playbackRate;
     if (Math.abs(guide.currentTime - t) > 0.3) guide.currentTime = t;
@@ -565,7 +735,7 @@ function tick() {
   if (!audio.paused) requestAnimationFrame(tick);
 }
 bar.addEventListener('input', () => {
-  if (audio.duration) audio.currentTime = bar.value / 1000 * audio.duration;
+  if (audio.duration) { audio.currentTime = bar.value / 1000 * audio.duration; updatePlayhead(); }
 });
 </script>
 </body>
