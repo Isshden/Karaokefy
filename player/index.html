@@ -73,13 +73,13 @@
   .seekbar input { flex: 1; accent-color: #ff6b35; }
   .seekbar span { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
   .lineinputs { flex: 1; min-width: 0; display: flex; align-items: center; }
-  .wcell { position: relative; flex-basis: 0; min-width: 36px;
+  .wcell { position: relative; flex: none; min-width: 24px;
            background: rgba(31,111,235,.16); border: 1px solid #21262d;
            border-radius: 4px; }
   .wcell.sel { outline: 1px solid #ff6b35; }
   .wcell input { width: 100%; border: 0; background: transparent; flex: none; }
   .wcell input:focus { outline: none; }
-  .wpause { flex-basis: 0; }
+  .wpause { flex: none; }
   .eh { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
   .eh.el { left: 0; } .eh.er { right: 0; }
   .eh:hover { background: rgba(255,107,53,.45); }
@@ -308,16 +308,19 @@ function renderEdit() {
     row.appendChild(t);
     const inputs = document.createElement('div');
     inputs.className = 'lineinputs';
+    // строка = фиксированный временной отрезок: ширины абсолютные (% от span),
+    // сдвиг одного слова не пересчитывает остальные
+    const S = line[0].t, span = Math.max(0.5, line[line.length - 1].e - S);
     line.forEach((w, wi) => {
       if (wi > 0) {
         const gap = document.createElement('div');
         gap.className = 'wpause';
-        gap.style.flexGrow = Math.max(0, w.t - line[wi - 1].e);
+        gap.style.width = (Math.max(0, w.t - line[wi - 1].e) / span * 100) + '%';
         inputs.appendChild(gap);
       }
       const cell = document.createElement('div');
       cell.className = 'wcell';
-      cell.style.flexGrow = Math.max(0.1, w.e - w.t);
+      cell.style.width = (Math.max(0.05, w.e - w.t) / span * 100) + '%';
       const inp = document.createElement('input');
       inp.value = w.w;
       inp.oninput = () => {
@@ -356,15 +359,15 @@ let drag = null;
 function startDrag(ev, li, wi, mode) {
   ev.preventDefault(); ev.stopPropagation();
   sel = { li, wi }; markSel(); showInsp();
-  const line = eff[li];
+  const lb = base[li];
   drag = { li, wi, mode, row: document.querySelectorAll('#lines .line')[li],
-           span: Math.max(0.5, line[line.length - 1].e - line[0].t),
-           x0: ev.clientX, t0: base[li][wi].t, e0: base[li][wi].e };
+           span: Math.max(0.5, lb[lb.length - 1].e - lb[0].t),
+           x0: ev.clientX, t0: lb[wi].t, e0: lb[wi].e };
 }
 
 window.addEventListener('pointermove', ev => {
   if (!drag) return;
-  const d = (ev.clientX - drag.x0) / drag.row.clientWidth * drag.span / +speedEl.value;
+  const d = (ev.clientX - drag.x0) / drag.row.clientWidth * drag.span;
   let t = drag.t0, e = drag.e0;
   if (drag.mode === 'l') t += d; else e += d;
   [t, e] = clampWord(drag.li, drag.wi, t, e);
@@ -372,11 +375,11 @@ window.addEventListener('pointermove', ev => {
   const w = eff[drag.li][drag.wi];
   w.t = t * +speedEl.value + +offsetEl.value;
   w.e = e * +speedEl.value + +offsetEl.value;
-  drag.row.querySelectorAll('.wcell')[drag.wi].style.flexGrow = Math.max(0.1, e - t);
+  drag.row.querySelectorAll('.wcell')[drag.wi].style.width = (Math.max(0.05, e - t) / drag.span * 100) + '%';
   const pauses = drag.row.querySelectorAll('.wpause');
-  if (drag.wi > 0) pauses[drag.wi - 1].style.flexGrow = Math.max(0, t - base[drag.li][drag.wi - 1].e);
+  if (drag.wi > 0) pauses[drag.wi - 1].style.width = (Math.max(0, t - base[drag.li][drag.wi - 1].e) / drag.span * 100) + '%';
   if (drag.wi < base[drag.li].length - 1)
-    pauses[drag.wi].style.flexGrow = Math.max(0, base[drag.li][drag.wi + 1].t - e);
+    pauses[drag.wi].style.width = (Math.max(0, base[drag.li][drag.wi + 1].t - e) / drag.span * 100) + '%';
   renderKey = ''; render(audio.currentTime); showInsp();
 });
 window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
@@ -437,20 +440,20 @@ window.addEventListener('pointermove', ev => {
   if (t && t.li === wdrag.li && !ev.shiftKey) {
     // Своя строка без Shift: тяга = сдвиг тайминга слова (t и e вместе)
     wdrag.target = null;
-    const line = eff[wdrag.li];
-    const span = Math.max(0.5, line[line.length - 1].e - line[0].t);
+    const lb = base[wdrag.li];
+    const span = Math.max(0.5, lb[lb.length - 1].e - lb[0].t);
     const r = wdrag.cell.parentElement.getBoundingClientRect();
-    const dx = (ev.clientX - wdrag.x0) / r.width * span / +speedEl.value;
+    const dx = (ev.clientX - wdrag.x0) / r.width * span;
     const [t2, e2] = clampWord(wdrag.li, wdrag.wi, wdrag.t0 + dx, wdrag.e0 + dx);
     base[wdrag.li][wdrag.wi].t = t2;
     base[wdrag.li][wdrag.wi].e = e2;
     const w = eff[wdrag.li][wdrag.wi];
     w.t = t2 * +speedEl.value + +offsetEl.value;
     w.e = e2 * +speedEl.value + +offsetEl.value;
-    wdrag.cell.style.flexGrow = Math.max(0.1, e2 - t2);
+    wdrag.cell.style.width = (Math.max(0.05, e2 - t2) / span * 100) + '%';
     const pauses = wdrag.cell.parentElement.querySelectorAll('.wpause');
-    if (wdrag.wi > 0) pauses[wdrag.wi - 1].style.flexGrow = Math.max(0, t2 - base[wdrag.li][wdrag.wi - 1].e);
-    if (wdrag.wi < base[wdrag.li].length - 1) pauses[wdrag.wi].style.flexGrow = Math.max(0, base[wdrag.li][wdrag.wi + 1].t - e2);
+    if (wdrag.wi > 0) pauses[wdrag.wi - 1].style.width = (Math.max(0, t2 - base[wdrag.li][wdrag.wi - 1].e) / span * 100) + '%';
+    if (wdrag.wi < base[wdrag.li].length - 1) pauses[wdrag.wi].style.width = (Math.max(0, base[wdrag.li][wdrag.wi + 1].t - e2) / span * 100) + '%';
     wdrag.ghost.textContent = wdrag.cell.querySelector('input').value +
       ' ' + (dx >= 0 ? '+' : '') + dx.toFixed(1) + 's';
     renderKey = ''; render(audio.currentTime); showInsp();
