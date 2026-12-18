@@ -46,13 +46,17 @@ class _Pct:
 
 def _default_cookies():
     """Cookies по-дефолту: любой установленный браузер.
-    Zen/Firefox → имя профиля (firefox), Edge/Chrome/Brave → default-профиль."""
+    Firefox/Zen → путь к профилю, где реально лежит cookies.sqlite (yt-dlp
+    резолвит путь, а не имя — имя директории не работает); Edge/Chrome/Brave
+    → default-профиль (plain-имя → 1-tuple, profile=None)."""
     home = Path.home()
-    for prof in (home / "AppData" / "Roaming" / "Zen" / "Profiles",
-                 home / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles"):
-        if prof.is_dir():
-            for d in prof.glob("*"):
-                return f"firefox:{d.name}"
+    for base in (home / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles",
+                 home / "AppData" / "Roaming" / "Zen" / "Profiles"):
+        if not base.is_dir():
+            continue
+        for d in sorted(base.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if (d / "cookies.sqlite").exists():
+                return f"firefox:{d}"
     bases = {"edge": ("Local", "Microsoft", "Edge", "User Data"),
              "chrome": ("Local", "Google", "Chrome", "User Data"),
              "brave": ("Local", "BraveSoftware", "Brave-Browser", "User Data")}
