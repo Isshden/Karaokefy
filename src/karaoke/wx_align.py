@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("MKL_NUM_THREADS", "2")  # при нехватке RAM не раздуваем арены
@@ -32,10 +33,10 @@ from faster_whisper import WhisperModel
 
 
 def attempt(dev: str):
-    """Детекция языка + выравнивание; whisperx (torch) импортируется после модели."""
-    det = WhisperModel("large-v3", device=dev,
-                       compute_type="float16" if dev == "cuda" else "int8")
+    """Детекция языка (small) + выравнивание; whisperx (torch) после модели det."""
+    det = WhisperModel("small", device=dev, compute_type="int8")
     _, info = det.transcribe(audio[:16000 * 60], language=None)
+    del det  # освободить CPU-память перед аллайн-моделью
     import whisperx
     model_a, metadata = whisperx.load_align_model(language_code=info.language,
                                                   device=dev)
@@ -46,11 +47,16 @@ def attempt(dev: str):
 
 
 dev0 = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-try:
-    lang, result = attempt(dev0)
-except Exception:
-    if dev0 != "cuda":
-        raise
+lang = result = None
+for i in range(3):  # RAM на машине дышит: ретраи на memory-ошибках
+    try:
+        lang, result = attempt(dev0)
+        break
+    except (MemoryError, RuntimeError) as e:
+        if "memory" not in str(e).lower():
+            raise
+        time.sleep(5)
+if result is None:
     lang, result = attempt("cpu")
 
 flat = [{"w": x["word"].strip(), "s": round(x["start"], 2), "e": round(x["end"], 2)}
