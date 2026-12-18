@@ -174,6 +174,7 @@ def make_handler(root: Path, cfg: dict):
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", self.guess_type(str(target)))
+                self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(target.stat().st_size))
                 self.end_headers()
                 with open(target, "rb") as f:

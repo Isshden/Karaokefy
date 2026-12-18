@@ -21,6 +21,45 @@ def _slug(name: str) -> str:
     return re.sub(r"[^\w\- ]", "", name or "track").strip().replace(" ", "_")[:60]
 
 
+def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
+    """whisperx forced alignment в отдельном venv; при сбое — тайминги ASR."""
+    vpy = Path(__file__).resolve().parents[2] / ".venv-wx" / "Scripts" / "python.exe"
+    if not vpy.exists():
+        return
+    import os
+    import subprocess
+    env = dict(os.environ)
+    if "HF_HOME" not in env:
+        cand = Path("D:/ai/huggingface/hub")
+        if cand.is_dir():
+            env["HF_HOME"] = str(cand)
+    tmp = lyrics_dir / "words_aligned.json"
+    r = subprocess.run([str(vpy), str(Path(__file__).with_name("wx_align.py")),
+                        str(out / "vocals.wav"), str(lyrics_dir / "words.json"),
+                        str(tmp)], capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        print(f"      -> whisperx failed: {(r.stderr or '').strip()[-150:]}")
+        return
+    try:
+        al = json.loads(tmp.read_text(encoding="utf-8"))
+        if len(al) != len(words):
+            print(f"      -> whisperx: words {len(al)}/{len(words)}, тайминги ASR")
+            return
+        shifts = sorted(abs(a["s"] - w.start) for a, w in zip(al, words))
+        if shifts[len(shifts) // 2] >= 3.0:
+            print("      -> whisperx: дрейф таймингов, тайминги ASR")
+            return
+        i = 0
+        for g in groups:
+            for w in g:
+                w.start, w.end = al[i]["s"], al[i]["e"]
+                i += 1
+        meta["lyrics_source"] = f"{meta.get('lyrics_source', 'asr')}+whisperx"
+        print("      -> whisperx forced alignment")
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def process(source: str, args) -> None:
     t0 = time.time()
     state.GEN.update(stage=1, progress=0.0, t0=t0)
@@ -79,6 +118,11 @@ def process(source: str, args) -> None:
         meta["lyrics_source"] = "asr"
         print(f"      -> ASR ({time.time() - t0:.0f}s)")
     words = [w for g in groups for w in g]
+    (lyrics_dir / "words.json").write_text(
+        json.dumps([{"w": w.text, "s": round(w.start, 2), "e": round(w.end, 2)}
+                    for w in words], ensure_ascii=False), encoding="utf-8")
+    if not args.no_wx:
+        _wx_align(out, lyrics_dir, groups, words, meta)
 
     print("[4/4] LRC")
     state.GEN.update(stage=4, progress=0.0)
@@ -86,9 +130,6 @@ def process(source: str, args) -> None:
     lrc.write_plain_lrc(groups, lyrics_dir / "lyrics_plain.lrc", gap=args.gap)
     (lyrics_dir / "lyrics.txt").write_text(
         " ".join(w.text for w in words) + "\n", encoding="utf-8")
-    (lyrics_dir / "words.json").write_text(
-        json.dumps([{"w": w.text, "s": round(w.start, 2), "e": round(w.end, 2)}
-                    for w in words], ensure_ascii=False), encoding="utf-8")
     (other_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
                                          encoding="utf-8")
 
@@ -135,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Force ASR-текст вместо официальных слов из lrclib")
     p.add_argument("--no-align", action="store_true",
                    help="Не выравнивать официальные слова по ASR-таймингам")
+    p.add_argument("--no-wx", action="store_true",
+                   help="Пропустить whisperx-выравнивание (тайминги ASR)")
     p.add_argument("--pitch", type=float, default=0.0,
                    help="Сдвиг тональности минуса в полутонах")
     p.add_argument("--tempo", type=float, default=1.0,
