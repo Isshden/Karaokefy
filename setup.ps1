@@ -25,21 +25,19 @@ if (!(Test-Path (Join-Path $FFBIN 'ffmpeg.exe'))) {
   Copy-Item "$($src.FullName)\*" $FFBIN -Recurse -Force
 }
 
-echo '[3/4] torch'
-$idx = if ($args[0] -eq 'gpu') { 'cu128' } else { 'cpu' }
+echo '[3/4] torch (GPU-детект)'
+$idx = if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { 'cu128' } else { 'cpu' }
 & $PY -m pip install -q torch --index-url https://download.pytorch.org/whl/$idx
 
 echo '[4/4] requirements'
 & $PY -m pip install -q -r requirements.txt
 
-if ($args -contains 'wx') {
-  echo '[wx] whisperx env .venv-wx'
-  if (!(Test-Path .venv-wx\Scripts\python.exe)) {
-    & $PY -m pip install -q virtualenv
-    & $PY -m virtualenv .venv-wx
-    & .venv-wx\Scripts\python.exe -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-    & .venv-wx\Scripts\python.exe -m pip install -q whisperx==3.8.6 ctranslate2==4.8.2
-  }
+echo '[wx] whisperx env .venv-wx'
+if (!(Test-Path .venv-wx\Scripts\python.exe)) {
+  & $PY -m pip install -q virtualenv
+  & $PY -m virtualenv .venv-wx
+  & .venv-wx\Scripts\python.exe -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+  & .venv-wx\Scripts\python.exe -m pip install -q whisperx==3.8.6 ctranslate2==4.8.2
 }
 
 Remove-Item _tmp -Recurse -Force -ErrorAction SilentlyContinue
