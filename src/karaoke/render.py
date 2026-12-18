@@ -67,11 +67,12 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
 
 
 def find_bg(out: Path) -> Path | None:
-    """Фон, сохранённый из плеера (bg.jpg / bg.mp4 …) — для --render."""
+    """Фон, сохранённый из плеера (other/bg.jpg / bg.mp4 …) — для --render."""
     for b in BG_FILES:
-        f = out / b
-        if f.exists():
-            return f
+        for d in (out / "other", out):  # other/ — новое место, корень — старые треки
+            f = d / b
+            if f.exists():
+                return f
     return None
 
 

@@ -30,6 +30,10 @@ def process(source: str, args) -> None:
     title = meta.get("title") or "track"
     out = work / _slug(title)
     out.mkdir(parents=True, exist_ok=True)
+    lyrics_dir = out / "lyrics"
+    other_dir = out / "other"
+    lyrics_dir.mkdir(exist_ok=True)
+    other_dir.mkdir(exist_ok=True)
     print(f"      -> {title} ({time.time() - t0:.0f}s)")
 
     print(f"[2/4] Разделение ({args.model}, device={separate.device()})")
@@ -78,21 +82,22 @@ def process(source: str, args) -> None:
 
     print("[4/4] LRC")
     state.GEN.update(stage=4, progress=0.0)
-    lrc.write_lrc(groups, out / "lyrics.lrc", title=title, gap=args.gap)
-    lrc.write_plain_lrc(groups, out / "lyrics_plain.lrc", gap=args.gap)
-    (out / "lyrics.txt").write_text(
+    lrc.write_lrc(groups, lyrics_dir / "lyrics.lrc", title=title, gap=args.gap)
+    lrc.write_plain_lrc(groups, lyrics_dir / "lyrics_plain.lrc", gap=args.gap)
+    (lyrics_dir / "lyrics.txt").write_text(
         " ".join(w.text for w in words) + "\n", encoding="utf-8")
-    (out / "words.json").write_text(
+    (lyrics_dir / "words.json").write_text(
         json.dumps([{"w": w.text, "s": round(w.start, 2), "e": round(w.end, 2)}
                     for w in words], ensure_ascii=False), encoding="utf-8")
-    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
-                                   encoding="utf-8")
+    (other_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
+                                         encoding="utf-8")
 
     if args.render:
         from . import render
         print("[5/5] mp4-рендер (видео + минус + ASS)")
         state.GEN.update(stage=5, progress=0.0)
-        ass = render.write_ass(groups, out / "lyrics.ass", title=title, gap=args.gap)
+        ass = render.write_ass(groups, lyrics_dir / "lyrics.ass", title=title,
+                               gap=args.gap)
         src = Path(source)
         if download.is_url(source):
             video = download.download_video(source, work / "_src", args.cookies)

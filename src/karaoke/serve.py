@@ -70,13 +70,15 @@ def _generate(source: str, opts) -> None:
 def tracks(out_dir: Path) -> list[dict]:
     out = []
     for d in sorted(out_dir.iterdir()):
-        if d.is_dir() and (d / "instrumental.wav").exists() and (d / "lyrics.lrc").exists():
+        if d.is_dir() and (d / "instrumental.wav").exists() \
+                and (d / "lyrics" / "lyrics.lrc").exists():
             entry = {"name": d.name,
                      "audio": f"{d.name}/instrumental.wav",
-                     "lrc": f"{d.name}/lyrics.lrc"}
+                     "lrc": f"{d.name}/lyrics/lyrics.lrc"}
             if (d / "vocals.wav").exists():
                 entry["vocals"] = f"{d.name}/vocals.wav"
-            bg = next((f"{d.name}/{b}" for b in BG_FILES if (d / b).exists()), None)
+            bg = next((f"{d.name}/other/{b}" for b in BG_FILES
+                       if (d / "other" / b).exists()), None)
             if bg:
                 entry["bg"] = bg
             out.append(entry)
@@ -201,9 +203,11 @@ def make_handler(root: Path, cfg: dict):
                         + w["w"] for w in line))
                     plain_lines.append(_stamp(line[0]["t"]) + " " +
                                        " ".join(w["w"] for w in line))
-                (out / "lyrics.lrc").write_text("\n".join(word_lines) + "\n",
+                lyrics_dir = out / "lyrics"
+                lyrics_dir.mkdir(exist_ok=True)
+                (lyrics_dir / "lyrics.lrc").write_text("\n".join(word_lines) + "\n",
                                                 encoding="utf-8")
-                (out / "lyrics_plain.lrc").write_text("\n".join(plain_lines) + "\n",
+                (lyrics_dir / "lyrics_plain.lrc").write_text("\n".join(plain_lines) + "\n",
                                                      encoding="utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -219,7 +223,9 @@ def make_handler(root: Path, cfg: dict):
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
-                (out / "record.webm").write_bytes(base64.b64decode(data["data"]))
+                other = out / "other"
+                other.mkdir(exist_ok=True)
+                (other / "record.webm").write_bytes(base64.b64decode(data["data"]))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -238,9 +244,11 @@ def make_handler(root: Path, cfg: dict):
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
-                (out / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
+                other = out / "other"
+                other.mkdir(exist_ok=True)
+                (other / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
                 for b in BG_FILES[1:]:  # убираем старые варианты фона
-                    old = out / b
+                    old = other / b
                     if old.exists() and old.name != f"bg{ext}":
                         old.unlink()
                 self.send_response(200)
