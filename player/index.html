@@ -332,8 +332,10 @@ function renderEdit() {
       hr.onpointerdown = ev => startDrag(ev, li, wi, 'r');
       cell.addEventListener('pointerdown', ev => {
         if (ev.target.classList.contains('eh')) return;
-        wdrag = { li, wi, x0: ev.clientX, y0: ev.clientY, active: false, cell };
+        wdrag = { li, wi, x0: ev.clientX, y0: ev.clientY, active: false, cell,
+                  t0: base[li][wi].t, e0: base[li][wi].e };
       });
+      cell.title = 'тяга — сдвиг тайминга слова; Shift+тяга — перестановка; на другую строку — перенос';
       cell.append(inp, hl, hr);
       inputs.appendChild(cell);
     });
@@ -428,6 +430,28 @@ window.addEventListener('pointermove', ev => {
   document.querySelectorAll('.lineinputs.droptarget')
     .forEach(el => el.classList.remove('droptarget'));
   const t = dropTarget(ev.clientX, ev.clientY);
+  if (t && t.li === wdrag.li && !ev.shiftKey) {
+    // Своя строка без Shift: тяга = сдвиг тайминга слова (t и e вместе)
+    wdrag.target = null;
+    const line = eff[wdrag.li];
+    const span = Math.max(0.5, line[line.length - 1].e - line[0].t);
+    const r = wdrag.cell.parentElement.getBoundingClientRect();
+    const dx = (ev.clientX - wdrag.x0) / r.width * span / +speedEl.value;
+    const [t2, e2] = clampWord(wdrag.li, wdrag.wi, wdrag.t0 + dx, wdrag.e0 + dx);
+    base[wdrag.li][wdrag.wi].t = t2;
+    base[wdrag.li][wdrag.wi].e = e2;
+    const w = eff[wdrag.li][wdrag.wi];
+    w.t = t2 * +speedEl.value + +offsetEl.value;
+    w.e = e2 * +speedEl.value + +offsetEl.value;
+    wdrag.cell.style.flexGrow = Math.max(0.1, e2 - t2);
+    const pauses = wdrag.cell.parentElement.querySelectorAll('.wpause');
+    if (wdrag.wi > 0) pauses[wdrag.wi - 1].style.flexGrow = Math.max(0, t2 - base[wdrag.li][wdrag.wi - 1].e);
+    if (wdrag.wi < base[wdrag.li].length - 1) pauses[wdrag.wi].style.flexGrow = Math.max(0, base[wdrag.li][wdrag.wi + 1].t - e2);
+    wdrag.ghost.textContent = wdrag.cell.querySelector('input').value +
+      ' ' + (dx >= 0 ? '+' : '') + dx.toFixed(1) + 's';
+    renderKey = ''; render(audio.currentTime); showInsp();
+    return;
+  }
   if (t) t.el.classList.add('droptarget');
   wdrag.target = t;
 });
@@ -441,6 +465,7 @@ window.addEventListener('pointerup', ev => {
   document.querySelectorAll('.lineinputs.droptarget')
     .forEach(el => el.classList.remove('droptarget'));
   if (d.target) moveWord(d.li, d.wi, d.target.li, d.target.idx);
+  else apply();  // режим сдвига тайминга: базовые t/e уже обновлены, пересобрать всё
 });
 window.addEventListener('pointercancel', () => {
   if (!wdrag) return;
