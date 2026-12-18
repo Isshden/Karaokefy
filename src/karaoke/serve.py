@@ -67,6 +67,24 @@ def _generate(source: str, opts) -> None:
         state.GEN["state"] = "error"
 
 
+def _render_track(out: Path, lines) -> None:
+    """Рендер karaoke.mp4 по сохранённым таймингам + фон (вызывается из /save)."""
+    from . import render as R
+    from .transcribe import Word
+    try:
+        state.GEN.update(state="running", track=out.name, error="", log=[])
+        groups = [[Word(w["w"], w["t"],
+                        w["e"] if w.get("e") is not None else w["t"] + 0.4)
+                   for w in line] for line in lines if line]
+        ass = R.write_ass(groups, out / "lyrics" / "lyrics.ass",
+                          title=out.name, gap=0.4)
+        bg = R.find_bg(out)
+        R.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4", bg=bg)
+        state.GEN.update(state="done", progress=1.0)
+    except Exception as e:
+        state.GEN.update(state="error", error=str(e))
+
+
 def tracks(out_dir: Path) -> list[dict]:
     out = []
     for d in sorted(out_dir.iterdir()):
@@ -177,7 +195,7 @@ def make_handler(root: Path, cfg: dict):
                     asr_lyrics=bool(data.get("asr_lyrics", False)), no_align=False,
                     pitch=float(data.get("pitch", 0) or 0),
                     tempo=float(data.get("tempo", 1) or 1),
-                    bg=None, render=True)
+                    bg=None, render=False)
                 threading.Thread(target=_generate, args=(source, opts),
                                  daemon=True).start()
                 self.send_response(200)
@@ -203,6 +221,8 @@ def make_handler(root: Path, cfg: dict):
                         + w["w"] for w in line))
                     plain_lines.append(_stamp(line[0]["t"]) + " " +
                                        " ".join(w["w"] for w in line))
+                threading.Thread(target=_render_track, args=(out, data.get("lines", [])),
+                                 daemon=True).start()
                 lyrics_dir = out / "lyrics"
                 lyrics_dir.mkdir(exist_ok=True)
                 (lyrics_dir / "lyrics.lrc").write_text("\n".join(word_lines) + "\n",

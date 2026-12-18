@@ -86,7 +86,7 @@
   </div>
   <div id="genbox" hidden>
     <div class="chips">
-      <span class="chip">Скачивание</span><span class="chip">Разделение</span><span class="chip">Слова</span><span class="chip">LRC</span><span class="chip">Видео</span>
+      <span class="chip">Скачивание</span><span class="chip">Разделение</span><span class="chip">Слова</span><span class="chip">LRC</span>
     </div>
     <div class="pbar"><div id="pfill"></div></div>
     <div id="pstatus"></div>
@@ -396,7 +396,7 @@ document.getElementById('bgf').addEventListener('change', e => {
 // Генерация через сервер
 const genlog = document.getElementById('genlog');
 const genbox = document.getElementById('genbox');
-const STAGE_NAMES = ['Скачивание', 'Разделение', 'Слова', 'LRC', 'Видео'];
+const STAGE_NAMES = ['Скачивание', 'Разделение', 'Слова', 'LRC'];
 let genTimer = null;
 
 function pollGen(base_url) {
@@ -496,8 +496,20 @@ document.getElementById('save').addEventListener('click', async () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })
   });
-  toast(r.ok ? 'Сохранено' : 'Ошибка');
+  if (!r.ok) return toast('Ошибка');
+  toast('Сохранено, рендер видео…');
+  pollRender();
 });
+
+function pollRender() {
+  const iv = setInterval(async () => {
+    try {
+      const s = await (await fetch(base_url() + '/status')).json();
+      if (s.state === 'done') { clearInterval(iv); toast('Видео готово: karaoke.mp4'); }
+      else if (s.state === 'error') { clearInterval(iv); toast('Ошибка рендера: ' + s.error); }
+    } catch { clearInterval(iv); }
+  }, 1500);
+}
 
 // Режимы
 function setMode(m) {
