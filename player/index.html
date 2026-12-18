@@ -826,7 +826,7 @@ function pollRender() {
   const txt = document.getElementById('rendertext');
   box.hidden = false;
   fill.style.width = '0%';
-  txt.textContent = 'Рендер видео… 0%';
+  txt.textContent = 'Кадры текста… 0%';
   const iv = setInterval(async () => {
     try {
       const s = await (await fetch(base_url() + '/status')).json();
@@ -839,7 +839,8 @@ function pollRender() {
       } else {
         const p = Math.round((s.progress || 0) * 100);
         fill.style.width = p + '%';
-        txt.textContent = 'Рендер видео… ' + p + '%';
+        txt.textContent = (s.rphase === 'encode' ? 'Сборка видео… '
+                                                 : 'Кадры текста… ') + p + '%';
       }
     } catch { clearInterval(iv); box.hidden = true; }
   }, 1000);

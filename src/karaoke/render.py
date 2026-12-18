@@ -152,7 +152,7 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
             draw_line(d, lines[idx + 1], Y_BOT, -1)  # upcoming: только белый
         img.save(tmp / f"{i:05d}.png", compress_level=1)
         if progress:
-            progress((i + 1) / n_frames)
+            progress(0.85 * (i + 1) / n_frames, "frames")
 
     if bg:
         bg = Path(bg)
@@ -199,17 +199,22 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
                 "-map", "[v]", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
                 "-shortest"] + enc + ["-progress", "pipe:1", "-nostats", str(out_mp4)])
         import tempfile
+        dur = _duration(instrumental)
+        best = 0.0
         with tempfile.TemporaryFile() as errf:
             r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
             for raw in r.stdout:
-                pass
+                if progress and dur and raw.startswith(b"out_time_ms="):
+                    t = int(raw.split(b"=")[1] or 0) / 1_000_000
+                    best = max(best, min(1.0, t / dur))
+                    progress(0.85 + 0.15 * best, "encode")
             rc = r.wait()
             errf.seek(0)
             last_err = errf.read()
         if rc == 0:
             shutil.rmtree(tmp, ignore_errors=True)
             if progress:
-                progress(1.0)
+                progress(1.0, "done")
             return out_mp4
     shutil.rmtree(tmp, ignore_errors=True)
     raise RuntimeError(last_err.decode("utf-8", "ignore")[-500:])

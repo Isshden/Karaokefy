@@ -78,7 +78,8 @@ def _render_track(out: Path, lines) -> None:
                    for w in line] for line in lines if line]
         bg = R.find_bg(out)
         R.render_frames(out / "instrumental.wav", groups, out / "karaoke.mp4",
-                        bg=bg, progress=lambda f: state.GEN.update(progress=f))
+                        bg=bg, progress=lambda f, ph=None: state.GEN.update(
+                        progress=f, rphase=ph))
         state.GEN.update(state="done", progress=1.0)
     except Exception as e:
         state.GEN.update(state="error", error=str(e))
