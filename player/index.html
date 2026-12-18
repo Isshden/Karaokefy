@@ -75,14 +75,14 @@
             font-size: 12px; margin-bottom: 4px; flex-wrap: wrap; }
   #tlwrap { overflow: auto; max-height: 180px; background: #161b22;
             border: 1px solid #21262d; border-radius: 6px; }
-  #tlinner { position: relative; min-height: 24px; }
+  #tlinner { position: relative; min-height: 30px; }
   .tlrow { position: relative; height: 18px; margin: 3px 0; }
-  .tlword { position: absolute; top: 0; height: 18px; background: #1f6feb;
-            border-radius: 3px; color: #fff; font-size: 11px; line-height: 18px;
-            padding: 0 4px; box-sizing: border-box; white-space: nowrap;
+  .tlword { position: absolute; top: 3px; height: 24px; background: #1f6feb;
+            border-radius: 3px; color: #fff; font-size: 12px; line-height: 24px;
+            padding: 0 5px; box-sizing: border-box; white-space: nowrap;
             overflow: hidden; cursor: grab; }
   .tlword.sel { outline: 2px solid #ff6b35; outline-offset: 1px; }
-  .tlword .edge { position: absolute; top: 0; height: 18px; width: 5px;
+  .tlword .edge { position: absolute; top: 0; height: 24px; width: 5px;
                   cursor: ew-resize; background: rgba(255,255,255,.3); }
   .tlword .el { left: 0; } .tlword .er { right: 0; }
   #playhead { position: absolute; top: 0; bottom: 0; width: 2px;
@@ -308,7 +308,6 @@ function renderTimeline() {
   const dur = Math.max(audio.duration || 0, last ? last[last.length - 1].e + 1 : 0, 1);
   tlinner.style.width = Math.round(dur * pps()) + 'px';
   eff.forEach((line, li) => {
-    const row = document.createElement('div'); row.className = 'tlrow';
     const arr = [];
     line.forEach((w, wi) => {
       const b = document.createElement('div'); b.className = 'tlword';
@@ -322,9 +321,9 @@ function renderTimeline() {
       el.onpointerdown = ev => startDrag(ev, li, wi, 'l');
       er.onpointerdown = ev => startDrag(ev, li, wi, 'r');
       b.ondblclick = () => { audio.currentTime = eff[li][wi].t; updatePlayhead(); };
-      row.appendChild(b); arr.push(b);
+      tlinner.appendChild(b); arr.push(b);
     });
-    tlinner.appendChild(row); tlBlocks.push(arr);
+    tlBlocks.push(arr);
   });
   const ph = document.createElement('div'); ph.id = 'playhead';
   tlinner.appendChild(ph);
