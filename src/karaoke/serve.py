@@ -13,7 +13,9 @@ def tracks(out_dir: Path) -> list[dict]:
         if d.is_dir() and (d / "instrumental.wav").exists() and (d / "lyrics.lrc").exists():
             out.append({"name": d.name,
                         "audio": f"{d.name}/instrumental.wav",
-                        "lrc": f"{d.name}/lyrics.lrc"})
+                        "lrc": f"{d.name}/lyrics.lrc",
+                        **({"vocals": f"{d.name}/vocals.wav"}
+                           if (d / "vocals.wav").exists() else {})})
     return out
 
 
@@ -56,6 +58,21 @@ def make_handler(root: Path, out_dir: Path):
                                                 encoding="utf-8")
                 (out / "lyrics_plain.lrc").write_text("\n".join(plain_lines) + "\n",
                                                      encoding="utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+                return
+            if self.path == "/record":
+                import base64
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length))
+                name = Path(str(data.get("name", ""))).name
+                out = out_dir / name
+                if not out.is_dir():
+                    self.send_error(404, "track not found")
+                    return
+                (out / "record.webm").write_bytes(base64.b64decode(data["data"]))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()

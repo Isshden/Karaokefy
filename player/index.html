@@ -44,6 +44,8 @@
   <label>минус: <input type="file" id="audio" accept="audio/*"></label>
   <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
   <button id="play">▶ Play</button>
+  <button id="guide" class="alt">подпевка off</button>
+  <button id="rec">● Запись</button>
 </div>
 <input type="range" id="bar" min="0" max="1000" value="0">
 <div id="time">0:00 / 0:00</div>
@@ -163,6 +165,7 @@ document.getElementById('tracksel').addEventListener('change', async () => {
   const list = await (await fetch(base_url + '/tracks.json')).json();
   const t = list[+document.getElementById('tracksel').value];
   audio.src = base_url + '/out/' + t.audio;
+  guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
   setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
 });
 document.getElementById('audio').addEventListener('change', e => {
@@ -173,8 +176,64 @@ document.getElementById('lrc').addEventListener('change', async e => {
 });
 document.getElementById('play').addEventListener('click', () => {
   if (!audio.src) return alert('Загрузи минус');
+  if (recCtx) recCtx.resume();
   audio.paused ? audio.play() : audio.pause();
 });
+
+// Подпевка (guide vocal): vocals.wav синхронно с минусом
+const guide = new Audio();
+let guideOn = false;
+document.getElementById('guide').addEventListener('click', () => {
+  if (!guide.src) return alert('Трек без вокал-стема');
+  guideOn = !guideOn;
+  guide.muted = !guideOn;
+  if (guideOn) { if (!audio.paused) guide.play(); } else guide.pause();
+  document.getElementById('guide').textContent = 'подпевка ' + (guideOn ? 'on' : 'off');
+});
+audio.addEventListener('play', () => { if (guideOn) guide.play(); });
+audio.addEventListener('pause', () => guide.pause());
+
+// Запись голоса поверх минуса
+let recCtx = null, recRec = null, recDest = null, recChunks = [];
+document.getElementById('rec').addEventListener('click', async () => {
+  if (recRec && recRec.state === 'recording') { recRec.stop(); return; }
+  if (!recCtx) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recCtx = new AudioContext();
+    const src = recCtx.createMediaElementSource(audio);
+    src.connect(recCtx.destination);
+    recDest = recCtx.createMediaStreamDestination();
+    src.connect(recDest);
+    recCtx.createMediaStreamSource(stream).connect(recDest);
+  }
+  await recCtx.resume();
+  recRec = new MediaRecorder(recDest.stream);
+  recChunks = [];
+  recRec.ondataavailable = e => recChunks.push(e.data);
+  recRec.onstop = async () => {
+    const blob = new Blob(recChunks, { type: 'audio/webm' });
+    if (!trackName) return;
+    const b64 = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(r.result.split(',')[1]);
+      r.readAsDataURL(blob);
+    });
+    const base_url = document.getElementById('server').value.replace(/\/$/, '');
+    const r = await fetch(base_url + '/record', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: trackName, data: b64 })
+    });
+    toast(r.ok ? 'Записано в record.webm' : 'Ошибка записи');
+  };
+  recRec.start();
+  toast('Идёт запись…');
+});
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = 1;
+  setTimeout(() => t.style.opacity = 0, 2000);
+}
 document.getElementById('apply').addEventListener('click', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
@@ -193,6 +252,10 @@ function tick() {
   bar.value = d ? t / d * 1000 : 0;
   timeEl.textContent = fmt(t) + ' / ' + fmt(d);
   render(t);
+  if (guide.src) {
+    guide.playbackRate = audio.playbackRate;
+    if (Math.abs(guide.currentTime - t) > 0.3) guide.currentTime = t;
+  }
   if (!audio.paused) requestAnimationFrame(tick);
 }
 bar.addEventListener('input', () => {

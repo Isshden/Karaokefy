@@ -36,6 +36,10 @@ def process(source: str, args) -> None:
     for name, path in (("instrumental.wav", stems["instrumental"]),
                        ("vocals.wav", stems["vocals"])):
         path.replace(out / name)
+    if args.pitch or args.tempo != 1.0:
+        from . import transpose
+        transpose.transpose_stems(out, args.pitch, args.tempo)
+        print(f"      -> pitch {args.pitch:+} полутонов, tempo {args.tempo}")
     print(f"      -> instrumental + vocals ({time.time() - t0:.0f}s)")
 
     print("[3/4] Слова")
@@ -44,10 +48,17 @@ def process(source: str, args) -> None:
         artist, t = lyrics_source.split_title(title)
         official = lyrics_source.best_synced(t, artist, meta.get("duration"))
     if official:
-        groups = lyrics_source.to_words(
+        off_groups = lyrics_source.to_words(
             lyrics_source.parse_synced(official["syncedLyrics"]))
-        meta["lyrics_source"] = f"lrclib:{official['id']}"
-        print(f"      -> официальные (lrclib #{official['id']})")
+        if args.no_align:
+            groups, meta["lyrics_source"] = off_groups, f"lrclib:{official['id']}"
+        else:
+            asr_words = [w for g in transcribe.transcribe(
+                out / "vocals.wav", lang=args.lang, model_size=args.whisper)
+                for w in g]
+            groups = lyrics_source.align(off_groups, asr_words, args.gap, 9)
+            meta["lyrics_source"] = f"lrclib:{official['id']}+align"
+        print(f"      -> официальные + выравнивание ({time.time() - t0:.0f}s)")
     else:
         groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
                                        model_size=args.whisper)
@@ -103,6 +114,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="Браузер (edge/chrome/firefox), «firefox:путь_к_профилю» или cookies.txt")
     p.add_argument("--asr-lyrics", action="store_true",
                    help="Force ASR-текст вместо официальных слов из lrclib")
+    p.add_argument("--no-align", action="store_true",
+                   help="Не выравнивать официальные слова по ASR-таймингам")
+    p.add_argument("--pitch", type=float, default=0.0,
+                   help="Сдвиг тональности минуса в полутонах")
+    p.add_argument("--tempo", type=float, default=1.0,
+                   help="Темп минуса (0.5-2.0), pitch-preserving")
     p.add_argument("--render", action="store_true",
                    help="Дополнительно отрендерить karaoke.mp4 (видео + минус + ASS)")
     p.add_argument("--serve", metavar="DIR", help="Запустить сервер для плеера (каталог out)")

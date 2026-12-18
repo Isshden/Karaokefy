@@ -71,3 +71,39 @@ def split_title(title: str) -> tuple[str, str]:
         a, _, t = title.partition(" - ")
         return a.strip(), t.strip()
     return "", title
+
+
+def align(official: list[list[Word]], asr_words: list[Word],
+          gap: float = 0.4, max_words: int = 9) -> list[list[Word]]:
+    """Выравниваем официальные слова по таймингам ASR (fuzzy-сопоставление)."""
+    import difflib
+
+    off = [w for g in official for w in g]
+    if not off or not asr_words:
+        return official
+    sm = difflib.SequenceMatcher(
+        a=[_norm(w.text) for w in off], b=[_norm(w.text) for w in asr_words])
+    starts: list[float | None] = [None] * len(off)
+    ends: list[float | None] = [None] * len(off)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for k in range(i2 - i1):
+                starts[i1 + k] = asr_words[j1 + k].start
+                ends[i1 + k] = asr_words[j1 + k].end
+    # forward-fill: неотмеченные слова — сразу после последнего отметленного
+    prev_s = prev_e = starts[0] if starts[0] is not None else 0.0
+    for i in range(len(off)):
+        if starts[i] is not None:
+            prev_s, prev_e = starts[i], ends[i]
+        else:
+            starts[i] = prev_e + 0.05
+            ends[i] = starts[i] + 0.2
+            prev_s, prev_e = starts[i], ends[i]
+    flat = [Word(w.text, starts[i], ends[i]) for i, w in enumerate(off)]
+    from .lrc import _group_lines
+    return _group_lines([flat], gap, max_words)
+
+
+def _norm(w: str) -> str:
+    import re
+    return re.sub(r"[^а-яa-z0-9]", "", w.lower())

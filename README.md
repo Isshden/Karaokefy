@@ -16,6 +16,10 @@
 `offset` сдвигает тайминги, `скорость` растягивает таймлайн и меняет playbackRate минуса.
 «Превью» — пересчёт подсветки, «Сохранить» — сервер перезаписывает `lyrics.lrc` / `lyrics_plain.lrc` трека.
 
+Ещё в плеере:
+- **подпевка** — toggle guide-vocal (vocals.wav синхронно с минусом);
+- **● Запись** — микрофон + минус → `record.webm` в папке трека.
+
 ## Генерация трека
 
 ```powershell
@@ -28,8 +32,14 @@ python -m karaoke --batch tracks.txt                                 # очер�
 
 ## Слова
 
-Приоритет: официальные synced-тексты из **lrclib.net** (бесплатный API).
-Fallback: ASR (faster-whisper, word timestamps). `--asr-lyrics` принудительно гонит ASR.
+Приоритет: официальные synced-тексты из **lrclib.net** (бесплатный API),
+выровненные по таймингам ASR (fuzzy-сопоставление) — точные word-тайминги.
+Fallback: чистый ASR (faster-whisper). `--asr-lyrics` / `--no-align` — ручное управление.
+
+## Тональность и темп
+
+`--pitch 2 --tempo 0.9` — сдвиг минуса (и вокала) в полутонах/темпе через
+rubberband (pitch-preserving). Удобно, когда трек не в твоей тональности.
 
 ## Результат (`out/<трек>/`)
 
