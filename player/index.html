@@ -30,22 +30,24 @@
                         object-fit: cover; filter: brightness(.45); }
   #bgoverlay { position: absolute; inset: 0; background: rgba(13,17,23,.45);
                pointer-events: none; }
-  #lyrics-sing { font-size: 54px; font-weight: 700; min-height: 150px; line-height: 1.3; }
   .ln { margin: 2px 0; }
   .ln:not(.cur) { opacity: .7; }
   .w { background-clip: text; -webkit-background-clip: text;
        color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
-  #bar { width: min(900px, 92vw); accent-color: #238636; }
   .edit-layout { display: flex; gap: 16px; width: min(1200px, 96vw); align-items: flex-start; }
   .edit-left { display: flex; flex-direction: column; gap: 10px; width: 200px; flex-shrink: 0; }
   .edit-left button { width: 100%; }
   .edit-center { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
   .edit-right { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; }
-  .line { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  .line { display: flex; gap: 8px; align-items: center; margin: 4px 0;
+          position: relative; }
   .line .t { color: #8b949e; font-size: 12px; width: 52px; font-variant-numeric: tabular-nums; }
   .line input { flex: 1; background: #161b22; border: 1px solid #21262d; color: #e6edf3;
                 border-radius: 4px; padding: 4px 8px; font-size: 14px; }
+  .line input.selw { border-color: #ff6b35; }
+  .rowph { position: absolute; top: 0; bottom: 0; width: 2px;
+           background: #ff6b35; pointer-events: none; }
   #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
            padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
   #genbox { width: min(900px, 92vw); }
@@ -70,29 +72,11 @@
   .insp input { width: 70px; background: #0d1117; border: 1px solid #30363d;
                 color: #e6edf3; border-radius: 4px; padding: 3px 6px; }
   .insp button { padding: 3px 8px; font-size: 12px; }
-  #tlbox { width: min(1200px, 96vw); margin-top: 12px; }
-  .tlhead { display: flex; gap: 14px; align-items: center; color: #8b949e;
-            font-size: 12px; margin-bottom: 4px; flex-wrap: wrap; }
-  #tlwrap { overflow: auto; max-height: 180px; background: #161b22;
-            border: 1px solid #21262d; border-radius: 6px; }
-  #tlinner { position: relative; min-height: 30px; }
-  .tlrow { position: relative; height: 18px; margin: 3px 0; }
-  .tlword { position: absolute; top: 3px; height: 24px; background: #1f6feb;
-            border-radius: 3px; color: #fff; font-size: 12px; line-height: 24px;
-            padding: 0 5px; box-sizing: border-box; white-space: nowrap;
-            overflow: hidden; cursor: grab; }
-  .tlword.sel { outline: 2px solid #ff6b35; outline-offset: 1px; }
-  .tlword .edge { position: absolute; top: 0; height: 24px; width: 5px;
-                  cursor: ew-resize; background: rgba(255,255,255,.3); }
-  .tlword .el { left: 0; } .tlword .er { right: 0; }
-  #playhead { position: absolute; top: 0; bottom: 0; width: 2px;
-              background: #ff6b35; pointer-events: none; z-index: 5; }
 
-  body[data-mode=gen] #editview, body[data-mode=gen] #sing { display: none; }
-  body[data-mode=edit] #genview, body[data-mode=edit] #sing { display: none; }
-  body[data-mode=sing] #genview, body[data-mode=sing] #editview { display: none; }
-  #genview, #editview, #sing { display: flex; flex-direction: column; align-items: center;
-                               gap: 14px; width: 100%; }
+  body[data-mode=gen] #editview { display: none; }
+  body[data-mode=edit] #genview { display: none; }
+  #genview, #editview { display: flex; flex-direction: column; align-items: center;
+                        gap: 14px; width: 100%; }
 </style>
 </head>
 <body data-mode="gen">
@@ -101,7 +85,6 @@
 <div class="tabs">
   <button id="tab-gen" class="tab on">🎬 Генерация</button>
   <button id="tab-edit" class="tab">✏️ Редактирование</button>
-  <button id="tab-sing" class="tab">🎤 Караоке</button>
 </div>
 
 <div id="genview">
@@ -125,6 +108,7 @@
     <aside class="edit-left">
       <select id="tracksel"></select>
       <button id="play">Старт</button>
+      <button id="guide" class="alt">Вокал off</button>
       <button id="save">Сохранить</button>
       <button id="dl" class="alt">⬇ Скачать</button>
       <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
@@ -152,28 +136,10 @@
       <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
     </aside>
   </div>
-  <div id="tlbox">
-    <div class="tlhead">
-      <span>таймлайн: клик — выбрать · тяни блок — двигать · края — растянуть · двойной клик — к слову · тяни фон — перемотка</span>
-      <label>зум <input type="range" id="zoom" min="8" max="160" step="1" value="40"></label>
-    </div>
-    <div id="tlwrap"><div id="tlinner"></div></div>
-  </div>
   <div id="renderbox" hidden>
     <div class="pbar"><div id="renderfill"></div></div>
     <div id="rendertext"></div>
   </div>
-</div>
-
-<div id="sing">
-  <div class="panel">
-    <button id="play2">Старт</button>
-    <button id="guide" class="alt">Вокал off</button>
-    <button id="rec">● Запись</button>
-  </div>
-  <input type="range" id="bar" min="0" max="1000" value="0">
-  <div id="time">0:00 / 0:00</div>
-  <div id="lyrics-sing" class="lyrics">Загрузи трек из сервера</div>
 </div>
 
 <div id="toast"></div>
@@ -198,9 +164,6 @@ function parseLRC(text) {
 
 const audio = new Audio();
 const lyricsPrep = document.getElementById('lyrics-prep');
-const lyricsSing = document.getElementById('lyrics-sing');
-const bar = document.getElementById('bar');
-const timeEl = document.getElementById('time');
 let base = [];        // оригинальные тайминги + текущий текст
 let eff = [];         // применённые offset/speed
 let renderKey = '';
@@ -220,7 +183,7 @@ function apply() {
   document.getElementById('speedv').textContent = sp.toFixed(2);
   audio.playbackRate = sp;
   eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w, e: w.e != null ? w.e * sp + off : null })));
-  renderKey = ''; render(audio.currentTime); renderEdit(); renderTimeline();
+  renderKey = ''; render(audio.currentTime); renderEdit();
 }
 
 let curSpans = [];
@@ -246,34 +209,34 @@ function render(t) {
   if (key !== renderKey) {
     renderKey = key;
     curSpans = [];
-    for (const el of [lyricsPrep, lyricsSing]) {
-      el.innerHTML = '';
-      for (let li = from; li < to; li++) {
-        const div = document.createElement('div');
-        div.className = 'ln' + (li === idx ? ' cur' : '');
-        eff[li].forEach((w, i) => {
-          const s = document.createElement('span');
-          s.className = 'w';
-          s.textContent = w.w;
-          s.onclick = () => { audio.currentTime = w.t; };
-          const next = eff[li][i + 1];
-          const end = w.e != null ? w.e
-                    : (next ? next.t : (eff[li + 1] ? eff[li + 1][0].t : w.t + 0.4));
-          if (li !== idx) wordFill(s, li < idx ? 1e9 : -1e9, w, end);
-          div.appendChild(s);
-          if (li === idx) curSpans.push([s, w, end]);
-          if (i < eff[li].length - 1) div.appendChild(document.createTextNode(' '));
-        });
-        el.appendChild(div);
-      }
+    lyricsPrep.innerHTML = '';
+    for (let li = from; li < to; li++) {
+      const div = document.createElement('div');
+      div.className = 'ln' + (li === idx ? ' cur' : '');
+      eff[li].forEach((w, i) => {
+        const s = document.createElement('span');
+        s.className = 'w';
+        s.textContent = w.w;
+        s.onclick = () => { audio.currentTime = w.t; };
+        const next = eff[li][i + 1];
+        const end = w.e != null ? w.e
+                  : (next ? next.t : (eff[li + 1] ? eff[li + 1][0].t : w.t + 0.4));
+        if (li !== idx) wordFill(s, li < idx ? 1e9 : -1e9, w, end);
+        div.appendChild(s);
+        if (li === idx) curSpans.push([s, w, end]);
+        if (i < eff[li].length - 1) div.appendChild(document.createTextNode(' '));
+      });
+      lyricsPrep.appendChild(div);
     }
   }
   for (const [s, w, end] of curSpans) wordFill(s, t, w, end);
+  updateRowPh(t);
 }
 
 function renderEdit() {
   const host = document.getElementById('lines');
   host.innerHTML = '';
+  rowPhs = [];
   base.forEach((line, li) => {
     const row = document.createElement('div');
     row.className = 'line';
@@ -286,54 +249,52 @@ function renderEdit() {
       inp.oninput = () => {
         w.w = inp.value;
         if (eff && eff[li]) eff[li][wi].w = inp.value;
-        if (tlBlocks[li] && tlBlocks[li][wi]) tlBlocks[li][wi].textContent = inp.value;
         renderKey = ''; render(audio.currentTime);
       };
+      inp.onfocus = () => selectWord(li, wi);
       row.appendChild(inp);
     });
+    const ph = document.createElement('div');
+    ph.className = 'rowph'; ph.hidden = true;
+    row.appendChild(ph);
+    rowPhs.push(ph);
     host.appendChild(row);
   });
+  markSel(); updateRowPh(audio.currentTime);
 }
 
-// Таймлайн: блоки слов, плейхед, drag-правка таймингов
-let sel = null, tlBlocks = [], drag = null;
-const tlwrap = document.getElementById('tlwrap');
-const tlinner = document.getElementById('tlinner');
-const zoomEl = document.getElementById('zoom');
-const pps = () => +zoomEl.value;
+// Плейхед по строчкам блока слов + выбор слова для инспектора
+let sel = null, rowPhs = [];
 
-function renderTimeline() {
-  tlinner.innerHTML = ''; tlBlocks = [];
-  const last = eff.length ? eff[eff.length - 1] : null;
-  const dur = Math.max(audio.duration || 0, last ? last[last.length - 1].e + 1 : 0, 1);
-  tlinner.style.width = Math.round(dur * pps()) + 'px';
-  eff.forEach((line, li) => {
-    const arr = [];
-    line.forEach((w, wi) => {
-      const b = document.createElement('div'); b.className = 'tlword';
-      b.textContent = w.w;
-      b.style.left = (w.t * pps()) + 'px';
-      b.style.width = Math.max(3, (w.e - w.t) * pps()) + 'px';
-      const el = document.createElement('div'); el.className = 'edge el';
-      const er = document.createElement('div'); er.className = 'edge er';
-      b.append(el, er);
-      b.onpointerdown = ev => startDrag(ev, li, wi, 'm');
-      el.onpointerdown = ev => startDrag(ev, li, wi, 'l');
-      er.onpointerdown = ev => startDrag(ev, li, wi, 'r');
-      b.ondblclick = () => { audio.currentTime = eff[li][wi].t; updatePlayhead(); };
-      tlinner.appendChild(b); arr.push(b);
-    });
-    tlBlocks.push(arr);
-  });
-  const ph = document.createElement('div'); ph.id = 'playhead';
-  tlinner.appendChild(ph);
-  markSel(); updatePlayhead();
+function selectWord(li, wi) {
+  sel = { li, wi };
+  markSel(); showInsp();
 }
 
 function markSel() {
-  tlBlocks.forEach(row => row.forEach(b => b.classList.remove('sel')));
-  if (sel && tlBlocks[sel.li] && tlBlocks[sel.li][sel.wi])
-    tlBlocks[sel.li][sel.wi].classList.add('sel');
+  document.querySelectorAll('#lines input').forEach(i => i.classList.remove('selw'));
+  if (sel) {
+    const row = document.querySelectorAll('#lines .line')[sel.li];
+    if (row) row.querySelectorAll('input')[sel.wi]?.classList.add('selw');
+  }
+}
+
+// оранжевая полоса времени текущей строки едет по её ширине
+function updateRowPh(t) {
+  if (!eff || !eff.length || !rowPhs.length) return;
+  let idx = 0;
+  for (let i = 0; i < eff.length; i++) {
+    if (eff[i][0].t <= t) idx = i; else break;
+  }
+  rowPhs.forEach((ph, i) => {
+    const line = eff[i];
+    const s = line[0].t, e = line[line.length - 1].e;
+    if (i === idx && e > s) {
+      const p = Math.min(1, Math.max(0, (t - s) / (e - s)));
+      ph.hidden = false;
+      ph.style.left = (p * 100) + '%';
+    } else ph.hidden = true;
+  });
 }
 
 function clampWord(li, wi, t, e) {
@@ -344,52 +305,6 @@ function clampWord(li, wi, t, e) {
   e = Math.max(t + 0.05, Math.min(e, hi));
   return [t, e];
 }
-
-function startDrag(ev, li, wi, mode) {
-  ev.preventDefault(); ev.stopPropagation();
-  sel = { li, wi }; markSel(); showInsp();
-  const w = base[li][wi];
-  drag = { li, wi, mode, x0: ev.clientX, t0: w.t, e0: w.e };
-}
-
-window.addEventListener('pointermove', ev => {
-  if (!drag) return;
-  const d = (ev.clientX - drag.x0) / (pps() * +speedEl.value);
-  let t = drag.t0, e = drag.e0;
-  if (drag.mode === 'm') { t += d; e += d; }
-  else if (drag.mode === 'l') t += d; else e += d;
-  [t, e] = clampWord(drag.li, drag.wi, t, e);
-  base[drag.li][drag.wi].t = t; base[drag.li][drag.wi].e = e;
-  const w = eff[drag.li][drag.wi];
-  w.t = t * +speedEl.value + +offsetEl.value;
-  w.e = e * +speedEl.value + +offsetEl.value;
-  const b = tlBlocks[drag.li][drag.wi];
-  b.style.left = (w.t * pps()) + 'px';
-  b.style.width = Math.max(3, (w.e - w.t) * pps()) + 'px';
-  renderKey = ''; render(audio.currentTime); showInsp();
-});
-window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
-
-// тяга фона таймлайна = перемотка (как плейхед в видео-редакторе)
-tlwrap.addEventListener('pointerdown', ev => {
-  if (ev.target.closest('.tlword') || !audio.duration) return;
-  const x = ev.clientX - tlinner.getBoundingClientRect().left;
-  audio.currentTime = Math.max(0, Math.min(audio.duration, x / pps()));
-  updatePlayhead();
-});
-
-function updatePlayhead() {
-  const ph = tlinner.querySelector('#playhead');
-  if (!ph) return;
-  const x = audio.currentTime * pps();
-  ph.style.left = x + 'px';
-  if (!audio.paused) {
-    const w = tlwrap.clientWidth;
-    if (x < tlwrap.scrollLeft || x > tlwrap.scrollLeft + w - 40)
-      tlwrap.scrollLeft = Math.max(0, x - w / 2);
-  }
-}
-zoomEl.addEventListener('input', renderTimeline);
 
 // Инспектор выбранного слова: старт/конец руками + ±0.1
 const insp = document.getElementById('insp');
@@ -475,19 +390,15 @@ audio.addEventListener('error', () => toast('Ошибка аудио'));
 
 function togglePlay() {
   if (!audio.src) return alert('Загрузи минус');
-  if (recCtx) recCtx.resume();
   audio.paused ? audio.play() : audio.pause();
 }
 document.getElementById('play').addEventListener('click', togglePlay);
-document.getElementById('play2').addEventListener('click', togglePlay);
 audio.addEventListener('play', () => {
   document.getElementById('play').textContent = 'Стоп';
-  document.getElementById('play2').textContent = 'Стоп';
   if (guideOn) guide.play();
 });
 audio.addEventListener('pause', () => {
   document.getElementById('play').textContent = 'Старт';
-  document.getElementById('play2').textContent = 'Старт';
 });
 
 // Вокал (guide vocal): vocals.wav синхронно с минусом
@@ -501,42 +412,6 @@ document.getElementById('guide').addEventListener('click', () => {
   document.getElementById('guide').textContent = 'Вокал ' + (guideOn ? 'on' : 'off');
 });
 audio.addEventListener('pause', () => guide.pause());
-
-// Запись голоса поверх минуса
-let recCtx = null, recRec = null, recDest = null, recChunks = [];
-document.getElementById('rec').addEventListener('click', async () => {
-  if (recRec && recRec.state === 'recording') { recRec.stop(); return; }
-  if (!recCtx) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    recCtx = new AudioContext();
-    const src = recCtx.createMediaElementSource(audio);
-    src.connect(recCtx.destination);
-    recDest = recCtx.createMediaStreamDestination();
-    src.connect(recDest);
-    recCtx.createMediaStreamSource(stream).connect(recDest);
-  }
-  await recCtx.resume();
-  recRec = new MediaRecorder(recDest.stream);
-  recChunks = [];
-  recRec.ondataavailable = e => recChunks.push(e.data);
-  recRec.onstop = async () => {
-    const blob = new Blob(recChunks, { type: 'audio/webm' });
-    if (!trackName) return;
-    const b64 = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result.split(',')[1]);
-      r.readAsDataURL(blob);
-    });
-    const bu = base_url();
-    const r = await fetch(bu + '/record', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: trackName, data: b64 })
-    });
-    toast(r.ok ? 'Записано в record.webm' : 'Ошибка записи');
-  };
-  recRec.start();
-  toast('Идёт запись…');
-});
 
 // Фон предпросмотра (картинка/видео) — живой превью в блоке + сохранение в трек
 function clearBg() {
@@ -706,14 +581,13 @@ function pollRender() {
 // Режимы
 function setMode(m) {
   document.body.dataset.mode = m;
-  for (const k of ['gen', 'edit', 'sing'])
+  for (const k of ['gen', 'edit'])
     document.getElementById('tab-' + k).classList.toggle('on', m === k);
 }
 document.getElementById('tab-gen').addEventListener('click', () => setMode('gen'));
 document.getElementById('tab-edit').addEventListener('click', () => {
   setMode('edit'); enterEdit();
 });
-document.getElementById('tab-sing').addEventListener('click', () => setMode('sing'));
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -723,19 +597,14 @@ function toast(msg) {
 
 audio.addEventListener('play', tick);
 function tick() {
-  const t = audio.currentTime, d = audio.duration || 0;
-  bar.value = d ? t / d * 1000 : 0;
-  timeEl.textContent = fmt(t) + ' / ' + fmt(d);
-  render(t); updatePlayhead();
+  const t = audio.currentTime;
+  render(t);
   if (guide.src) {
     guide.playbackRate = audio.playbackRate;
     if (Math.abs(guide.currentTime - t) > 0.3) guide.currentTime = t;
   }
   if (!audio.paused) requestAnimationFrame(tick);
 }
-bar.addEventListener('input', () => {
-  if (audio.duration) { audio.currentTime = bar.value / 1000 * audio.duration; updatePlayhead(); }
-});
 </script>
 </body>
 </html>
