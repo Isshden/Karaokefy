@@ -1,10 +1,29 @@
 """ASS-караоке (posловная подсветка) и рендер mp4: видео + минус + burned subtitles."""
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
 from .transcribe import Word
+
+FONT_FILES = {  # UI-имя -> файлы Windows (первый найденный)
+    "arial": ["arialbd.ttf", "arial.ttf"],
+    "segoe ui": ["segoeui.ttf"],
+    "georgia": ["georgiab.ttf", "georgia.ttf"],
+    "verdana": ["verdana.ttf"],
+    "trebuchet ms": ["trebucbd.ttf", "trebuc.ttf"],
+    "courier new": ["courbd.ttf", "cour.ttf"],
+    "times new roman": ["timesbd.ttf", "times.ttf"],
+    "impact": ["impact.ttf"],
+}
+
+
+def _hex(h: str) -> tuple:
+    h = (h or "").lstrip("#")
+    if len(h) != 6:
+        return (230, 237, 243, 255)
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
 
 ASS_HEADER = """[Script Info]
 ScriptType: v4.00+
@@ -14,12 +33,17 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Karaoke,Arial,48,&H00356bff,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,140,1
-Style: Up,Arial,48,&H00f3ede6,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,70,1
+Style: Karaoke,{font},48,{wa},{wb},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,140,1
+Style: Up,{font},48,{wb},{wb},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,70,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+
+
+def _ass_color(rgb: tuple) -> str:
+    r, g, b, a = rgb
+    return f"&H{a:02X}{b:02X}{g:02X}{r:02X}"
 
 
 def _ass_time(t: float) -> str:
@@ -30,8 +54,12 @@ def _ass_time(t: float) -> str:
 
 
 def write_ass(groups: list[list[Word]], out: Path, title: str = "",
-              gap: float = 0.4, max_words: int = 9) -> Path:
+              gap: float = 0.4, max_words: int = 9, style: dict | None = None) -> Path:
     """Word-level karaoke ASS: закраска побуквно; stable 2-line slots (top/bottom)."""
+    style = style or {}
+    font = style.get("font") or "Arial"
+    wa = _ass_color(_hex(style.get("active", "#ff6b35")))
+    wb = _ass_color(_hex(style.get("color", "#e6edf3")))
     from .lrc import _group_lines
     lines = _group_lines(groups, gap, max_words)
 
@@ -60,7 +88,7 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
             plain = " ".join(w.text for w in lines[i + 1])
             events.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(s_next)},"
                           f"Up,,0,0,70,,{plain}")
-    header = ASS_HEADER.format(w=1280, h=720)
+    header = ASS_HEADER.format(w=1280, h=720, font=font, wa=wa, wb=wb)
     if title:
         header += f"; {title}\n"
     out.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
@@ -83,9 +111,11 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
     return out_mp4
 
 
-def _font(size: int):
+def _font(size: int, font: str | None = None):
     from PIL import ImageFont
-    for name in ("arialbd.ttf", "arial.ttf", "DejaVuSans-Bold.ttf"):
+    cands = list(FONT_FILES.get((font or "").lower(), []))
+    cands += ["arialbd.ttf", "arial.ttf", "DejaVuSans.ttf"]
+    for name in cands:
         for d in ("C:/Windows/Fonts/", ""):
             p = d + name
             try:
@@ -118,11 +148,18 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
     Y_TOP = round(ZONE * 40 / 200)
     Y_BOT = round(ZONE * 110 / 200)
     fbase = max(16, round(48 * H / 720))
-    font = _font(fbase)
+    style = {}
+    sp = out_mp4.parent / "other" / "style.json"
+    if sp.exists():
+        try:
+            style = json.loads(sp.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    font = _font(fbase, style.get("font"))
     overlay_y = H - ZONE - round(H * 40 / 720)
     margin = round(W * 60 / 1280)
-    WHITE = (230, 237, 243, 255)
-    ORANGE = (255, 107, 53, 255)
+    WHITE = _hex(style.get("color", "#e6edf3"))
+    ORANGE = _hex(style.get("active", "#ff6b35"))
 
     def draw_line(d, line, y, t):
         """Белый текст на img; оранжевая волна — отдельным слоем через маску."""
@@ -132,7 +169,7 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         widths = [font.getlength(w.text) for w in line]
         total = sum(widths) + 12 * (len(line) - 1)
         if total > W - margin:  # длинная строка: шрифт уменьшается, чтобы влезть в кадр
-            fnt = _font(max(24, int(fbase * (W - margin) / total)))
+            fnt = _font(max(24, int(fbase * (W - margin) / total)), style.get("font"))
             widths = [fnt.getlength(w.text) for w in line]
             total = sum(widths) + 12 * (len(line) - 1)
         else:

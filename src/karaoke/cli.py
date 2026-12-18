@@ -149,8 +149,12 @@ def process(source: str, args) -> None:
     if args.render:
         from . import render
         print("[5/5] mp4-рендер (видео + минус + ASS)")
+        style = {}
+        sp = other_dir / "style.json"
+        if sp.is_file():
+            style = json.loads(sp.read_text(encoding="utf-8"))
         ass = render.write_ass(groups, lyrics_dir / "lyrics.ass", title=title,
-                               gap=args.gap)
+                               gap=args.gap, style=style)
         src = Path(source)
         if download.is_url(source):
             video = download.download_video(source, work / "_src", args.cookies)

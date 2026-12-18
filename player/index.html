@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Karaokefy</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --wb: #e6edf3; --wa: #ff6b35; --wfont: system-ui; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
          align-items: center; gap: 14px; padding: 12px;
          background: #0d1117; color: #e6edf3; font-family: system-ui, sans-serif; }
@@ -21,7 +21,16 @@
            padding: 8px 16px; font-size: 14px; cursor: pointer; }
   button:hover { background: #2ea043; }
   button.alt { background: #1f6feb; }
-  .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
+  .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6;
+            font-family: var(--wfont); }
+  .stylebox { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+              background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+              padding: 8px 10px; font-size: 13px; color: #8b949e; }
+  .stylebox input[type=color] { width: 34px; height: 26px; padding: 0;
+                                border: 1px solid #30363d; border-radius: 4px;
+                                background: #0d1117; cursor: pointer; }
+  .stylebox select { background: #21262d; color: #e6edf3; border: 1px solid #30363d;
+                     border-radius: 6px; padding: 4px 8px; font-size: 13px; }
   #lyrics-prep { font-size: 20px; font-weight: 600; min-height: 60px; width: 100%;
                  position: relative; z-index: 1; padding: 14px; box-sizing: border-box; }
   .bgbox { position: relative; border: 1px solid #21262d; border-radius: 8px;
@@ -176,6 +185,21 @@
         <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
         <button id="bedopen" class="alt">✎ Фон</button>
       </div>
+      <div class="stylebox">
+        <label>Цвет <input type="color" id="stcol" value="#e6edf3"></label>
+        <label>Акцент <input type="color" id="stacc" value="#ff6b35"></label>
+        <select id="stfont">
+          <option value="">system-ui</option>
+          <option value="Arial">Arial</option>
+          <option value="Segoe UI">Segoe UI</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Verdana">Verdana</option>
+          <option value="Trebuchet MS">Trebuchet MS</option>
+          <option value="Courier New">Courier New</option>
+          <option value="Times New Roman">Times New Roman</option>
+          <option value="Impact">Impact</option>
+        </select>
+      </div>
     </aside>
   </div>
   <div class="seekbar">
@@ -253,11 +277,11 @@ function apply() {
 let curSpans = [];
 
 function wordFill(s, t, w, end) {
-  if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,#ff6b35,#ff6b35)';
+  if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,var(--wa),var(--wa))';
   else if (t >= w.t) {
     const p = Math.min(1, (t - w.t) / Math.max(0.05, end - w.t)) * 100;
-    s.style.backgroundImage = `linear-gradient(90deg,#ff6b35 ${p}%,#e6edf3 ${p}%)`;
-  } else s.style.backgroundImage = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
+    s.style.backgroundImage = `linear-gradient(90deg,var(--wa) ${p}%,var(--wb) ${p}%)`;
+  } else s.style.backgroundImage = 'linear-gradient(90deg,var(--wb),var(--wb))';
 }
 
 function render(t) {
@@ -645,6 +669,34 @@ async function loadTrack(t) {
   else clearBg();
   setLines(parseLRC(await (await fetch(bu + '/files/' + t.lrc)).text()), t.name);
   loaded = true;
+  await applyStyle();
+}
+
+// ─── Стиль: цвет текста + шрифт (превью живое, хранится в треке) ───
+const stcol = document.getElementById('stcol');
+const stacc = document.getElementById('stacc');
+const stfont = document.getElementById('stfont');
+function setStyle(s) {
+  const wb = s.color || '#e6edf3', wa = s.active || '#ff6b35', f = s.font || '';
+  const root = document.documentElement.style;
+  root.setProperty('--wb', wb); root.setProperty('--wa', wa);
+  root.setProperty('--wfont', f ? `'${f}', system-ui, sans-serif` : 'system-ui');
+  stcol.value = wb.toLowerCase(); stacc.value = wa.toLowerCase(); stfont.value = f;
+}
+function pushStyle() {
+  setStyle({ color: stcol.value, active: stacc.value, font: stfont.value });
+  if (trackName) fetch(base_url() + '/style', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: trackName, color: stcol.value,
+                           active: stacc.value, font: stfont.value })
+  });
+}
+for (const el of [stcol, stacc, stfont]) el.addEventListener('input', pushStyle);
+async function applyStyle() {
+  if (!trackName) return;
+  try {
+    setStyle(await (await fetch(base_url() + '/style?t=' + encodeURIComponent(trackName))).json());
+  } catch { setStyle({}); }
 }
 audio.addEventListener('error', () => toast('Ошибка аудио'));
 

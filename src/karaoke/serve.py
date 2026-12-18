@@ -165,6 +165,19 @@ def make_handler(root: Path, cfg: dict):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if self.path.startswith("/style"):
+                from urllib.parse import urlparse, parse_qs
+                name = Path(parse_qs(urlparse(self.path).query).get("t", [""])[0]).name
+                out = cfg["out"] / name
+                sp = out / "other" / "style.json"
+                data = sp.read_bytes() if sp.is_file() else b"{}"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path.startswith("/files/"):
                 from urllib.parse import unquote
                 rel = unquote(self.path[len("/files/"):])
@@ -261,6 +274,26 @@ def make_handler(root: Path, cfg: dict):
                 other = out / "other"
                 other.mkdir(exist_ok=True)
                 (other / "record.webm").write_bytes(base64.b64decode(data["data"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+                return
+            if self.path == "/style":
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length))
+                name = Path(str(data.get("name", ""))).name
+                out = cfg["out"] / name
+                if not out.is_dir():
+                    self.send_error(404, "track not found")
+                    return
+                other = out / "other"
+                other.mkdir(exist_ok=True)
+                (other / "style.json").write_text(json.dumps(
+                    {"color": str(data.get("color", "#e6edf3")),
+                     "active": str(data.get("active", "#ff6b35")),
+                     "font": str(data.get("font", ""))}, ensure_ascii=False),
+                    encoding="utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
