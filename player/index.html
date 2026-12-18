@@ -6,7 +6,7 @@
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
-         align-items: center; gap: 14px; padding: 20px;
+         align-items: center; gap: 14px; padding: 12px;
          background: #0d1117; color: #e6edf3; font-family: system-ui, sans-serif; }
   h1 { font-size: 18px; font-weight: 600; opacity: .8; margin: 0; }
   .tabs { display: flex; gap: 6px; }
@@ -54,7 +54,7 @@
   .w { background-clip: text; -webkit-background-clip: text;
        color: transparent; -webkit-text-fill-color: transparent; cursor: pointer; }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
-  .edit-layout { display: flex; gap: 16px; width: min(1200px, 96vw); align-items: flex-start; }
+  .edit-layout { display: flex; gap: 16px; width: 100%; align-items: flex-start; }
   .edit-left { display: flex; flex-direction: column; gap: 10px; width: 200px; flex-shrink: 0; }
   .edit-left button { width: 100%; }
   .edit-center { flex: 1; min-width: 0; max-height: 72vh; overflow: auto; }
@@ -69,7 +69,7 @@
            background: #ff6b35; pointer-events: auto; cursor: ew-resize; }
   .rowph::before { content: ''; position: absolute; top: 0; bottom: 0;
                    left: -6px; right: -6px; }
-  .seekbar { width: min(1200px, 96vw); display: flex; gap: 10px; align-items: center; }
+  .seekbar { width: 100%; display: flex; gap: 10px; align-items: center; }
   .seekbar input { flex: 1; accent-color: #ff6b35; }
   .seekbar span { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
   .lineinputs { flex: 1; min-width: 0; display: flex; align-items: center; }

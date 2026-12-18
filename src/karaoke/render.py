@@ -214,7 +214,7 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
             r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
             for raw in r.stdout:
                 if progress and dur and raw.startswith(b"out_time_ms="):
-                    t = int(raw.split(b"=")[1] or 0) / 1_000_000
+                    t = _ms(raw) / 1_000_000
                     best = max(best, min(1.0, t / dur))
                     progress(0.85 + 0.15 * best, "encode")
             rc = r.wait()
@@ -244,6 +244,12 @@ AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 # спокойный тёмно-синий градиент (не броский, не отвлекает)
 BG_GRADIENT = "gradients=s=1280x720:r=30:c0=0x0d1117:c1=0x1b2838:c2=0x233240:duration=86400"
+
+
+def _ms(raw: bytes) -> int:
+    """out_time_ms из ffmpeg-прогресса: в начале кодирования там N/A."""
+    v = raw.split(b"=")[1].strip()
+    return int(v) if v.isdigit() else 0
 
 
 def _duration(path: Path) -> float:
@@ -286,7 +292,7 @@ def render_audio(instrumental: Path, ass: Path, out_mp4: Path,
             r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
             for raw in r.stdout:
                 if progress and dur and raw.startswith(b"out_time_ms="):
-                    t = int(raw.split(b"=")[1] or 0) / 1_000_000
+                    t = _ms(raw) / 1_000_000
                     best = max(best, min(1.0, t / dur))
                     progress(best)
             rc = r.wait()
