@@ -2,13 +2,16 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>KaraokeMaker Player</title>
+<title>Karaokefy</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
-         align-items: center; gap: 18px; padding: 24px;
+         align-items: center; gap: 14px; padding: 20px;
          background: #0d1117; color: #e6edf3; font-family: system-ui, sans-serif; }
   h1 { font-size: 18px; font-weight: 600; opacity: .8; margin: 0; }
+  .tabs { display: flex; gap: 6px; }
+  .tab { background: #21262d; color: #8b949e; }
+  .tab.on { background: #238636; color: #fff; }
   .panel { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
            justify-content: center; }
   input[type=file] { color: #8b949e; }
@@ -16,52 +19,74 @@
            padding: 8px 16px; font-size: 14px; cursor: pointer; }
   button:hover { background: #2ea043; }
   button.alt { background: #1f6feb; }
-  #lyrics { width: min(900px, 92vw); min-height: 90px; text-align: center;
-            font-size: 26px; line-height: 1.6; }
+  .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
+  #lyrics-prep { font-size: 22px; min-height: 60px; }
+  #lyrics-sing { font-size: 40px; min-height: 120px; }
   .w { color: #6e7681; cursor: pointer; }
   .w.done { color: #e6edf3; }
   .w.active { color: #3fb950; text-shadow: 0 0 12px rgba(63,185,80,.6); }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
   #bar { width: min(900px, 92vw); accent-color: #238636; }
-  #edit { width: min(900px, 92vw); border-top: 1px solid #21262d; padding-top: 14px; }
-  #edit[hidden] { display: none; }
+  #prep .edit { width: min(900px, 92vw); border-top: 1px solid #21262d;
+                padding-top: 14px; margin-top: 8px; }
   .line { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
   .line .t { color: #8b949e; font-size: 12px; width: 52px; font-variant-numeric: tabular-nums; }
   .line input { flex: 1; background: #161b22; border: 1px solid #21262d; color: #e6edf3;
                 border-radius: 4px; padding: 4px 8px; font-size: 14px; }
   #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
            padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
+  body[data-mode=prep] #sing { display: none; }
+  body[data-mode=sing] #prep { display: none; }
+  #prep, #sing { display: flex; flex-direction: column; align-items: center;
+                 gap: 14px; width: 100%; }
 </style>
 </head>
-<body>
-<h1>KaraokeMaker Player</h1>
+<body data-mode="prep">
+<h1>Karaokefy</h1>
+
+<div class="tabs">
+  <button id="tab-prep" class="tab on">🎛 Подготовка</button>
+  <button id="tab-sing" class="tab">🎤 Караоке</button>
+</div>
+
 <div class="panel">
   <input id="server" value="http://127.0.0.1:8765" size="22">
   <select id="tracksel"><option value="">— сервер —</option></select>
   <button id="loadsrv">Из сервера</button>
 </div>
-<div class="panel">
-  <label>минус: <input type="file" id="audio" accept="audio/*"></label>
-  <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
-  <button id="play">▶ Play</button>
-  <button id="guide" class="alt">подпевка off</button>
-  <button id="rec">● Запись</button>
-</div>
-<input type="range" id="bar" min="0" max="1000" value="0">
-<div id="time">0:00 / 0:00</div>
-<div id="lyrics">Загрузи минус и текст</div>
 
-<div id="edit" hidden>
+<div id="prep">
   <div class="panel">
-    <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
-      <span id="offsetv">0.0</span>c</label>
-    <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
-      <span id="speedv">1.00</span>×</label>
-    <button id="apply" class="alt">Превью</button>
-    <button id="save">Сохранить</button>
+    <label>минус: <input type="file" id="audio" accept="audio/*"></label>
+    <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
   </div>
-  <div id="lines"></div>
+  <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера или локально</div>
+
+  <div id="edit" class="edit" hidden>
+    <div class="panel">
+      <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
+        <span id="offsetv">0.0</span>c</label>
+      <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
+        <span id="speedv">1.00</span>×</label>
+      <button id="play">▶ Play</button>
+      <button id="apply" class="alt">Превью</button>
+      <button id="save">Сохранить</button>
+    </div>
+    <div id="lines"></div>
+  </div>
 </div>
+
+<div id="sing">
+  <div class="panel">
+    <button id="play2">▶ Петь</button>
+    <button id="guide" class="alt">подпевка off</button>
+    <button id="rec">● Запись</button>
+  </div>
+  <input type="range" id="bar" min="0" max="1000" value="0">
+  <div id="time">0:00 / 0:00</div>
+  <div id="lyrics-sing" class="lyrics">Загрузи трек из сервера</div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -81,7 +106,8 @@ function parseLRC(text) {
 }
 
 const audio = new Audio();
-const lyricsEl = document.getElementById('lyrics');
+const lyricsPrep = document.getElementById('lyrics-prep');
+const lyricsSing = document.getElementById('lyrics-sing');
 const bar = document.getElementById('bar');
 const timeEl = document.getElementById('time');
 const editEl = document.getElementById('edit');
@@ -108,21 +134,26 @@ function apply() {
 }
 
 function render(t) {
-  if (!eff.length) return;
+  if (!eff || !eff.length) return;
   let idx = eff.findIndex(l => l[l.length - 1].t >= t);
   if (idx === -1) idx = eff.length - 1;
+  const line = eff[idx];
   if (idx !== curLine) {
     curLine = idx;
-    lyricsEl.innerHTML = eff[idx].map((x, i) =>
-      `<span class="w" data-i="${i}">${x.w}</span>`).join(' ');
-    lyricsEl.querySelectorAll('.w').forEach(el =>
-      el.onclick = () => { audio.currentTime = eff[idx][+el.dataset.i].t; });
+    for (const el of [lyricsPrep, lyricsSing]) {
+      el.innerHTML = line.map((x, i) =>
+        `<span class="w" data-i="${i}">${x.w}</span>`).join(' ');
+      el.querySelectorAll('.w').forEach(s =>
+        s.onclick = () => { audio.currentTime = line[+s.dataset.i].t; });
+    }
   }
-  lyricsEl.querySelectorAll('.w').forEach((el, i) => {
-    const w = eff[idx][i], next = eff[idx][i + 1];
-    const end = next ? next.t : w.t + 0.4;
-    el.className = 'w ' + (t >= end ? 'done' : t >= w.t ? 'active' : '');
-  });
+  for (const el of [lyricsPrep, lyricsSing]) {
+    el.querySelectorAll('.w').forEach((s, i) => {
+      const w = line[i], next = line[i + 1];
+      const end = next ? next.t : w.t + 0.4;
+      s.className = 'w ' + (t >= end ? 'done' : t >= w.t ? 'active' : '');
+    });
+  }
 }
 
 function renderEdit() {
@@ -149,20 +180,24 @@ function renderEdit() {
 }
 
 function setLines(lines, name) {
-  base = lines; eff = null; trackName = name;
+  base = lines; trackName = name;
   editEl.hidden = false;
   apply();
 }
 
-document.getElementById('loadsrv').addEventListener('click', async () => {
+async function trackList() {
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
-  const list = await (await fetch(base_url + '/tracks.json')).json();
+  return (await fetch(base_url + '/tracks.json')).json();
+}
+
+document.getElementById('loadsrv').addEventListener('click', async () => {
+  const list = await trackList();
   document.getElementById('tracksel').innerHTML =
     list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
 });
 document.getElementById('tracksel').addEventListener('change', async () => {
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
-  const list = await (await fetch(base_url + '/tracks.json')).json();
+  const list = await trackList();
   const t = list[+document.getElementById('tracksel').value];
   audio.src = base_url + '/out/' + t.audio;
   guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
@@ -174,11 +209,13 @@ document.getElementById('audio').addEventListener('change', e => {
 document.getElementById('lrc').addEventListener('change', async e => {
   setLines(parseLRC(await e.target.files[0].text()), null);
 });
-document.getElementById('play').addEventListener('click', () => {
+function togglePlay() {
   if (!audio.src) return alert('Загрузи минус');
   if (recCtx) recCtx.resume();
   audio.paused ? audio.play() : audio.pause();
-});
+}
+document.getElementById('play').addEventListener('click', togglePlay);
+document.getElementById('play2').addEventListener('click', togglePlay);
 
 // Подпевка (guide vocal): vocals.wav синхронно с минусом
 const guide = new Audio();
@@ -229,11 +266,7 @@ document.getElementById('rec').addEventListener('click', async () => {
   toast('Идёт запись…');
 });
 
-function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.style.opacity = 1;
-  setTimeout(() => t.style.opacity = 0, 2000);
-}
+// Правка
 document.getElementById('apply').addEventListener('click', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
@@ -242,10 +275,24 @@ document.getElementById('save').addEventListener('click', async () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })
   });
-  const toast = document.getElementById('toast');
-  toast.textContent = r.ok ? 'Сохранено' : 'Ошибка';
-  toast.style.opacity = 1; setTimeout(() => toast.style.opacity = 0, 2000);
+  toast(r.ok ? 'Сохранено' : 'Ошибка');
 });
+
+// Режимы
+function setMode(m) {
+  document.body.dataset.mode = m;
+  document.getElementById('tab-prep').classList.toggle('on', m === 'prep');
+  document.getElementById('tab-sing').classList.toggle('on', m === 'sing');
+}
+document.getElementById('tab-prep').addEventListener('click', () => setMode('prep'));
+document.getElementById('tab-sing').addEventListener('click', () => setMode('sing'));
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.opacity = 1;
+  setTimeout(() => t.style.opacity = 0, 2000);
+}
+
 audio.addEventListener('play', tick);
 function tick() {
   const t = audio.currentTime, d = audio.duration || 0;

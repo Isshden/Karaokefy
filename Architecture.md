@@ -1,12 +1,12 @@
 ---
-project: KaraokeMaker
+project: Karaokefy
 created: 2026-12-18
 status: wip
 type: architecture
 tags: [projects, audio, ml]
 ---
 
-# KaraokeMaker — архитектура
+# Karaokefy — архитектура
 
 **Цель:** из аудио / видео / YouTube-ссылки → караоке-версия (минус + текст с пословной подсветкой по таймингам).
 

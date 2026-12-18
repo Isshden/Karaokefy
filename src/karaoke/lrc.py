@@ -34,7 +34,7 @@ def write_lrc(groups: list[list[Word]], out: Path, title: str = "",
     content = []
     if title:
         content.append(f"[ti:{title}]")
-    content.append("[00:00.00]KaraokeMaker")
+    content.append("[00:00.00]Karaokefy")
     for line in lines:
         parts = [_stamp(w.start) + w.text for w in line]
         content.append(" ".join(parts))

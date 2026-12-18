@@ -102,7 +102,7 @@ def _sources(args) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="KaraokeMaker: минус + таймированные слова")
+    p = argparse.ArgumentParser(description="Karaokefy: минус + таймированные слова")
     p.add_argument("source", nargs="?", help="YouTube-ссылка, ytsearch1:запрос или локальный файл")
     p.add_argument("--batch", help="Файл со списком источников (по строке)")
     p.add_argument("--out", default="out", help="Каталог результата")

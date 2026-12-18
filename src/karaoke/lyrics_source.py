@@ -15,7 +15,7 @@ _TIME = re.compile(r"\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]")
 
 def search(query: str, timeout: int = 15) -> list[dict]:
     url = "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": query})
-    req = urllib.request.Request(url, headers={"User-Agent": f"KaraokeMaker/{__version__}"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"Karaokefy/{__version__}"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
