@@ -45,10 +45,20 @@ class _Pct:
 
 
 def _default_cookies():
-    """Cookies браузера по-дефолту (профиль Zen, если есть) — для бот-чека YouTube."""
-    profiles = Path.home() / "AppData" / "Roaming" / "Zen" / "Profiles"
-    for d in profiles.glob("*"):
-        return f"firefox:{d}"
+    """Cookies по-дефолту: любой установленный браузер.
+    Zen/Firefox → имя профиля (firefox), Edge/Chrome/Brave → default-профиль."""
+    home = Path.home()
+    for prof in (home / "AppData" / "Roaming" / "Zen" / "Profiles",
+                 home / "AppData" / "Roaming" / "Mozilla" / "Firefox" / "Profiles"):
+        if prof.is_dir():
+            for d in prof.glob("*"):
+                return f"firefox:{d.name}"
+    bases = {"edge": ("Local", "Microsoft", "Edge", "User Data"),
+             "chrome": ("Local", "Google", "Chrome", "User Data"),
+             "brave": ("Local", "BraveSoftware", "Brave-Browser", "User Data")}
+    for name, parts in bases.items():
+        if (home / "AppData" / parts[0] / parts[1] / parts[2] / parts[3]).is_dir():
+            return name
     return None
 
 
