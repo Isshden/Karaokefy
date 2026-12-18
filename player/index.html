@@ -199,7 +199,9 @@ function render(t) {
   for (let i = 0; i < eff.length; i++) {
     if (eff[i][0].t <= t) idx = i; else break;
   }
-  const from = Math.max(0, idx - 1), to = Math.min(eff.length, idx + 2);
+  // стабильное окно из двух строк: верхняя отстает на секунду после конца текущей
+  const top = t < eff[idx][0].t + 1 ? Math.max(0, idx - 1) : idx;
+  const from = top, to = Math.min(eff.length, top + 2);
   const key = from + '|' + idx + '|' + to;
   if (key !== renderKey) {
     renderKey = key;

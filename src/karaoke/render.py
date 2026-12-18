@@ -30,13 +30,12 @@ def _ass_time(t: float) -> str:
 
 def write_ass(groups: list[list[Word]], out: Path, title: str = "",
               gap: float = 0.4, max_words: int = 9) -> Path:
-    """Word-level karaoke ASS: каждое слово со своим \\k-таймингом."""
+    """Word-level karaoke ASS: закраска побуквно; stable 2-line slots (top/bottom)."""
     from .lrc import _group_lines
     lines = _group_lines(groups, gap, max_words)
-    events = []
-    for line in lines:
-        text = ""
-        prev_end = line[0].start
+
+    def fill_text(line: list[Word]) -> str:
+        text, prev_end = "", line[0].start
         for w in line:
             n = max(1, len(w.text))
             per = max(1, int((w.end - w.start) * 100) // n)
@@ -45,10 +44,23 @@ def write_ass(groups: list[list[Word]], out: Path, title: str = "",
                 text += "{\\k%d}" % (lead if j == 0 else per) + ch
             text += " "
             prev_end = w.end
-        end = line[-1].end + 0.3
-        events.append(
-            f"Dialogue: 0,{_ass_time(line[0].start)},{_ass_time(end)},"
-            f"Karaoke,,0,0,0,,{text}")
+        return text
+
+    events = []
+    for i, line in enumerate(lines):
+        text = fill_text(line)
+        s = line[0].start
+        s_next = lines[i + 1][0].start if i + 1 < len(lines) else None
+        # верхний слот: строка i (для первой — сразу, дальше через секунду после конца предыдущей)
+        t_start = s if i == 0 else s + 1
+        t_end = (s_next + 1) if s_next is not None else line[-1].end + 0.3
+        events.append(f"Dialogue: 0,{_ass_time(t_start)},{_ass_time(t_end)},"
+                      f"Karaoke,,0,0,110,,{text}")
+        # нижний слот: upcoming строка i+1 видна, пока верхняя не прокрутилась
+        if i + 1 < len(lines):
+            b_start = s if i == 0 else lines[i][0].start + 1
+            events.append(f"Dialogue: 0,{_ass_time(b_start)},{_ass_time(s_next + 1)},"
+                          f"Karaoke,,0,0,60,,{fill_text(lines[i + 1])}")
     header = ASS_HEADER.format(w=1280, h=720)
     if title:
         header += f"; {title}\n"
