@@ -76,14 +76,14 @@ def make_handler(root: Path, out_dir: Path):
                 body = json.dumps(tracks(out_dir), ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
+                self.end_headers()
                 self.wfile.write(body)
                 return
             if self.path == "/status":
                 body = json.dumps(GEN, ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.end_headers()
+                self.end_headers()
                 self.wfile.write(body)
                 return
             if self.path in ("/", "/index.html"):
