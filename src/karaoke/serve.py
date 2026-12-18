@@ -1,4 +1,4 @@
-"""Сервер для плеера: корень проекта (player + out) + /tracks.json + /generate."""
+﻿"""РЎРµСЂРІРµСЂ РґР»СЏ РїР»РµРµСЂР°: РєРѕСЂРµРЅСЊ РїСЂРѕРµРєС‚Р° (player + out) + /tracks.json + /generate."""
 from __future__ import annotations
 
 import contextlib
@@ -17,7 +17,7 @@ GEN = {"state": "idle", "source": "", "log": [], "error": "", "track": ""}
 
 
 class _Cap:
-    """Перехват stdout пайплайна -> живой хвост лога в GEN."""
+    """РџРµСЂРµС…РІР°С‚ stdout РїР°Р№РїР»Р°Р№РЅР° -> Р¶РёРІРѕР№ С…РІРѕСЃС‚ Р»РѕРіР° РІ GEN."""
 
     def write(self, s):
         for ln in s.splitlines():
@@ -30,7 +30,7 @@ class _Cap:
 
 
 def _default_cookies():
-    """Cookies браузера по-дефолту (профиль Zen, если есть) — для бот-чека YouTube."""
+    """Cookies Р±СЂР°СѓР·РµСЂР° РїРѕ-РґРµС„РѕР»С‚Сѓ (РїСЂРѕС„РёР»СЊ Zen, РµСЃР»Рё РµСЃС‚СЊ) вЂ” РґР»СЏ Р±РѕС‚-С‡РµРєР° YouTube."""
     profiles = Path.home() / "AppData" / "Roaming" / "Zen" / "Profiles"
     for d in profiles.glob("*"):
         return f"firefox:{d}"
@@ -76,16 +76,14 @@ def make_handler(root: Path, out_dir: Path):
                 body = json.dumps(tracks(out_dir), ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
+                    self.end_headers()
                 self.wfile.write(body)
                 return
             if self.path == "/status":
                 body = json.dumps(GEN, ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
+                    self.end_headers()
                 self.wfile.write(body)
                 return
             if self.path in ("/", "/index.html"):
@@ -121,7 +119,7 @@ def make_handler(root: Path, out_dir: Path):
             if self.path == "/save":
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
-                name = Path(str(data.get("name", ""))).name  # без path traversal
+                name = Path(str(data.get("name", ""))).name  # Р±РµР· path traversal
                 out = out_dir / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
@@ -173,7 +171,7 @@ def make_handler(root: Path, out_dir: Path):
                     self.send_error(404, "track not found")
                     return
                 (out / f"bg{ext}").write_bytes(base64.b64decode(data["data"]))
-                for b in BG_FILES[1:]:  # убираем старые варианты фона
+                for b in BG_FILES[1:]:  # СѓР±РёСЂР°РµРј СЃС‚Р°СЂС‹Рµ РІР°СЂРёР°РЅС‚С‹ С„РѕРЅР°
                     old = out / b
                     if old.exists() and old.name != f"bg{ext}":
                         old.unlink()
@@ -184,7 +182,16 @@ def make_handler(root: Path, out_dir: Path):
                 return
             self.send_error(404)
 
-        def log_message(self, *a):  # тишина
+        def end_headers(self):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            super().end_headers()
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *a):  # С‚РёС€РёРЅР°
             pass
 
     return Handler
@@ -193,5 +200,5 @@ def make_handler(root: Path, out_dir: Path):
 def serve(out_dir: Path, port: int) -> None:
     root = Path(__file__).resolve().parents[2]
     out_dir = out_dir.resolve()
-    print(f"Сервер: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
+    print(f"РЎРµСЂРІРµСЂ: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
     ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, out_dir)).serve_forever()
