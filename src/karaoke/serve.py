@@ -200,6 +200,7 @@ def make_handler(root: Path, cfg: dict):
                     model="htdemucs", whisper="large-v3", gap=0.4,
                     cookies=data.get("cookies") or _default_cookies(),
                     asr_lyrics=bool(data.get("asr_lyrics", False)), no_align=False,
+                    no_wx=False,
                     pitch=float(data.get("pitch", 0) or 0),
                     tempo=float(data.get("tempo", 1) or 1),
                     bg=None, render=False)
