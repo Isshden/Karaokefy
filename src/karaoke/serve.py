@@ -181,7 +181,14 @@ def make_handler(root: Path, cfg: dict):
                 self.wfile.write(data)
                 return
             if self.path in ("/", "/index.html"):
-                self.path = "/player/index.html"
+                html = (root / "player" / "index.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+                return
             super().do_GET()
 
         def do_POST(self):

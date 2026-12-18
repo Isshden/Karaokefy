@@ -35,6 +35,7 @@
   #bgedit { position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 60;
              display: flex; align-items: center; justify-content: center; }
   #bgedit[hidden] { display: none; }
+  .wcell { user-select: none; touch-action: none; }
   .wghost { position: fixed; z-index: 70; background: #f78c37; color: #0d1117;
             padding: 2px 8px; border-radius: 4px; pointer-events: none;
             transform: translate(-50%, -50%); font-weight: 600; }
@@ -385,16 +386,16 @@ function dropTarget(px, py) {
   let best = null;
   document.querySelectorAll('#lines .line').forEach((row, li) => {
     const r = row.querySelector('.lineinputs').getBoundingClientRect();
-    if (py >= r.top - 4 && py <= r.bottom + 4) best = { li, r };
+    if (py >= r.top - 4 && py <= r.bottom + 4) best = { li, rect: r, el: row.querySelector('.lineinputs') };
   });
   if (!best) return null;
-  const cells = [...best.r.querySelectorAll('.wcell')];
+  const cells = [...best.el.querySelectorAll('.wcell')];
   let idx = cells.length;
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i].getBoundingClientRect();
     if (px < (c.left + c.right) / 2) { idx = i; break; }
   }
-  return { li: best.li, idx, r: best.r };
+  return { li: best.li, idx, el: best.el };
 }
 
 function moveWord(sli, swi, dli0, idx) {
@@ -427,7 +428,7 @@ window.addEventListener('pointermove', ev => {
   document.querySelectorAll('.lineinputs.droptarget')
     .forEach(el => el.classList.remove('droptarget'));
   const t = dropTarget(ev.clientX, ev.clientY);
-  if (t) t.r.classList.add('droptarget');
+  if (t) t.el.classList.add('droptarget');
   wdrag.target = t;
 });
 
@@ -441,6 +442,15 @@ window.addEventListener('pointerup', ev => {
     .forEach(el => el.classList.remove('droptarget'));
   if (d.target) moveWord(d.li, d.wi, d.target.li, d.target.idx);
 });
+window.addEventListener('pointercancel', () => {
+  if (!wdrag) return;
+  wdrag.ghost && wdrag.ghost.remove();
+  wdrag.cell.style.opacity = '';
+  document.querySelectorAll('.lineinputs.droptarget')
+    .forEach(el => el.classList.remove('droptarget'));
+  wdrag = null;
+});
+document.addEventListener('dragstart', ev => { if (wdrag) ev.preventDefault(); });
 
 // Перемотка: слайдер под редактором + тяга плейхеда по строке
 const seekEl = document.getElementById('seek');
