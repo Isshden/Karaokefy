@@ -48,16 +48,16 @@
   .line input.selw { border-color: #ff6b35; }
   .rowph { position: absolute; top: 0; bottom: 0; width: 2px;
            background: #ff6b35; pointer-events: none; }
-  .linewrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .lineinputs { display: flex; gap: 8px; }
-  .linestrip { position: relative; height: 16px; background: #0d1117;
-               border: 1px solid #21262d; border-radius: 3px; }
-  .wblk { position: absolute; top: 2px; height: 12px; background: #1f6feb;
-          border-radius: 2px; cursor: grab; }
-  .wblk.sel { outline: 1px solid #ff6b35; }
-  .wblk .edge { position: absolute; top: 0; height: 12px; width: 6px;
-                cursor: ew-resize; background: rgba(255,255,255,.35); }
-  .wblk .el { left: 0; } .wblk .er { right: 0; }
+  .lineinputs { flex: 1; min-width: 0; display: flex; align-items: center; }
+  .wcell { position: relative; flex-basis: 0; min-width: 36px;
+           background: rgba(31,111,235,.16); border: 1px solid #21262d;
+           border-radius: 4px; }
+  .wcell.sel { outline: 1px solid #ff6b35; }
+  .wcell input { width: 100%; border: 0; background: transparent; flex: none; }
+  .wpause { flex-basis: 0; }
+  .eh { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+  .eh.el { left: 0; } .eh.er { right: 0; }
+  .eh:hover { background: rgba(255,107,53,.45); }
   #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
            padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
   #genbox { width: min(900px, 92vw); }
@@ -246,18 +246,25 @@ function render(t) {
 function renderEdit() {
   const host = document.getElementById('lines');
   host.innerHTML = '';
-  rowPhs = []; stripEls = [];
+  rowPhs = [];
   base.forEach((line, li) => {
     const row = document.createElement('div');
     row.className = 'line';
     const t = document.createElement('span');
     t.className = 't'; t.textContent = fmt(line[0].t);
     row.appendChild(t);
-    const wrap = document.createElement('div');
-    wrap.className = 'linewrap';
     const inputs = document.createElement('div');
     inputs.className = 'lineinputs';
     line.forEach((w, wi) => {
+      if (wi > 0) {
+        const gap = document.createElement('div');
+        gap.className = 'wpause';
+        gap.style.flexGrow = Math.max(0, w.t - line[wi - 1].e);
+        inputs.appendChild(gap);
+      }
+      const cell = document.createElement('div');
+      cell.className = 'wcell';
+      cell.style.flexGrow = Math.max(0.1, w.e - w.t);
       const inp = document.createElement('input');
       inp.value = w.w;
       inp.oninput = () => {
@@ -266,70 +273,51 @@ function renderEdit() {
         renderKey = ''; render(audio.currentTime);
       };
       inp.onfocus = () => selectWord(li, wi);
-      inputs.appendChild(inp);
+      const hl = document.createElement('div'); hl.className = 'eh el';
+      const hr = document.createElement('div'); hr.className = 'eh er';
+      hl.onpointerdown = ev => startDrag(ev, li, wi, 'l');
+      hr.onpointerdown = ev => startDrag(ev, li, wi, 'r');
+      cell.append(inp, hl, hr);
+      inputs.appendChild(cell);
     });
-    const strip = document.createElement('div');
-    strip.className = 'linestrip';
-    wrap.append(inputs, strip);
-    row.appendChild(wrap);
+    row.appendChild(inputs);
     const ph = document.createElement('div');
     ph.className = 'rowph'; ph.hidden = true;
     row.appendChild(ph);
     rowPhs.push(ph);
-    stripEls.push(strip);
     host.appendChild(row);
   });
-  renderStrips();
   markSel(); updateRowPh(audio.currentTime);
 }
 
-// Мини-таймлайн под строкой слов: блоки по времени, тяга двигает/растягивает
-let stripEls = [], drag = null;
+// Ячейка слова = блок тайминга: ширина пропорциональна времени,
+// крайняя ручка тянет свою сторону (наружу — тайминг растёт, внутрь — сжимается)
+let drag = null;
 
-function renderStrips() {
-  eff.forEach((line, li) => {
-    const strip = stripEls[li];
-    strip.innerHTML = '';
-    const s = line[0].t;
-    const span = Math.max(line[line.length - 1].e - s, 0.5);
-    line.forEach((w, wi) => {
-      const b = document.createElement('div');
-      b.className = 'wblk';
-      b.style.left = ((w.t - s) / span * 100) + '%';
-      b.style.width = Math.max(1.2, (w.e - w.t) / span * 100) + '%';
-      const el = document.createElement('div'); el.className = 'edge el';
-      const er = document.createElement('div'); er.className = 'edge er';
-      b.append(el, er);
-      b.onpointerdown = ev => startDrag(ev, li, wi, 'm', s, span);
-      el.onpointerdown = ev => startDrag(ev, li, wi, 'l', s, span);
-      er.onpointerdown = ev => startDrag(ev, li, wi, 'r', s, span);
-      strip.appendChild(b);
-    });
-  });
-}
-
-function startDrag(ev, li, wi, mode, s, span) {
+function startDrag(ev, li, wi, mode) {
   ev.preventDefault(); ev.stopPropagation();
   sel = { li, wi }; markSel(); showInsp();
-  const w = base[li][wi];
-  drag = { li, wi, mode, s, span, x0: ev.clientX, t0: w.t, e0: w.e };
+  const line = eff[li];
+  drag = { li, wi, mode, row: document.querySelectorAll('#lines .line')[li],
+           span: Math.max(0.5, line[line.length - 1].e - line[0].t),
+           x0: ev.clientX, t0: base[li][wi].t, e0: base[li][wi].e };
 }
 
 window.addEventListener('pointermove', ev => {
   if (!drag) return;
-  const strip = stripEls[drag.li];
-  const d = (ev.clientX - drag.x0) / strip.clientWidth * drag.span / +speedEl.value;
+  const d = (ev.clientX - drag.x0) / drag.row.clientWidth * drag.span / +speedEl.value;
   let t = drag.t0, e = drag.e0;
-  if (drag.mode === 'm') { t += d; e += d; }
-  else if (drag.mode === 'l') t += d; else e += d;
+  if (drag.mode === 'l') t += d; else e += d;
   [t, e] = clampWord(drag.li, drag.wi, t, e);
   base[drag.li][drag.wi].t = t; base[drag.li][drag.wi].e = e;
   const w = eff[drag.li][drag.wi];
   w.t = t * +speedEl.value + +offsetEl.value;
   w.e = e * +speedEl.value + +offsetEl.value;
-  const b = strip.children[drag.wi];
-  b.style.left = ((w.t - drag.s) / drag.span * 100) + '%';
-  b.style.width = Math.max(1.2, (w.e - w.t) / drag.span * 100) + '%';
+  drag.row.querySelectorAll('.wcell')[drag.wi].style.flexGrow = Math.max(0.1, e - t);
+  const pauses = drag.row.querySelectorAll('.wpause');
+  if (drag.wi > 0) pauses[drag.wi - 1].style.flexGrow = Math.max(0, t - base[drag.li][drag.wi - 1].e);
+  if (drag.wi < base[drag.li].length - 1)
+    pauses[drag.wi].style.flexGrow = Math.max(0, base[drag.li][drag.wi + 1].t - e);
   renderKey = ''; render(audio.currentTime); showInsp();
 });
 window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
@@ -343,14 +331,10 @@ function selectWord(li, wi) {
 }
 
 function markSel() {
-  document.querySelectorAll('#lines input').forEach(i => i.classList.remove('selw'));
-  document.querySelectorAll('#lines .wblk').forEach(b => b.classList.remove('sel'));
+  document.querySelectorAll('#lines .wcell').forEach(c => c.classList.remove('sel'));
   if (sel) {
     const row = document.querySelectorAll('#lines .line')[sel.li];
-    if (row) {
-      row.querySelectorAll('.lineinputs input')[sel.wi]?.classList.add('selw');
-      row.querySelectorAll('.wblk')[sel.wi]?.classList.add('sel');
-    }
+    if (row) row.querySelectorAll('.wcell')[sel.wi]?.classList.add('sel');
   }
 }
 
