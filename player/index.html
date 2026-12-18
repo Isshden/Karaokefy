@@ -35,6 +35,10 @@
                 border-radius: 4px; padding: 4px 8px; font-size: 14px; }
   #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
            padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
+  #bgvid { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
+           z-index: -2; filter: brightness(.45); }
+  #bgoverlay { position: fixed; inset: 0; background: rgba(13,17,23,.45);
+               z-index: -1; pointer-events: none; }
   body[data-mode=prep] #sing { display: none; }
   body[data-mode=sing] #prep { display: none; }
   #prep, #sing { display: flex; flex-direction: column; align-items: center;
@@ -59,6 +63,7 @@
   <div class="panel">
     <label>минус: <input type="file" id="audio" accept="audio/*"></label>
     <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
+    <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
   </div>
   <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера или локально</div>
 
@@ -87,6 +92,7 @@
   <div id="lyrics-sing" class="lyrics">Загрузи трек из сервера</div>
 </div>
 
+<div id="bgoverlay" hidden></div>
 <div id="toast"></div>
 
 <script>
@@ -201,6 +207,8 @@ document.getElementById('tracksel').addEventListener('change', async () => {
   const t = list[+document.getElementById('tracksel').value];
   audio.src = base_url + '/out/' + t.audio;
   guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
+  if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+  else clearBg();
   setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
 });
 document.getElementById('audio').addEventListener('change', e => {
@@ -266,11 +274,56 @@ document.getElementById('rec').addEventListener('click', async () => {
   toast('Идёт запись…');
 });
 
+// Фон (картинка/видео) — живой превью + сохранение в трек
+function clearBg() {
+  document.body.style.backgroundImage = '';
+  document.body.style.backgroundSize = '';
+  document.body.style.backgroundPosition = '';
+  const v = document.getElementById('bgvid'); if (v) v.remove();
+  document.getElementById('bgoverlay').hidden = true;
+}
+
+function setBg(url, isVideo) {
+  clearBg();
+  if (isVideo) {
+    const v = document.createElement('video');
+    v.id = 'bgvid'; v.src = url; v.muted = true; v.loop = true;
+    v.autoplay = true; v.playsInline = true;
+    document.body.prepend(v);
+    document.getElementById('bgoverlay').hidden = false;
+  } else {
+    document.body.style.backgroundImage =
+      `linear-gradient(rgba(13,17,23,.55),rgba(13,17,23,.55)), url("${url}")`;
+    document.body.style.backgroundSize = 'cover';
+    document.body.style.backgroundPosition = 'center';
+    document.body.style.backgroundAttachment = 'fixed';
+  }
+}
+
+document.getElementById('bgf').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  setBg(URL.createObjectURL(f), f.type.startsWith('video'));
+});
+
 // Правка
 document.getElementById('apply').addEventListener('click', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const bgf = document.getElementById('bgf');
+  if (bgf.files.length) {
+    const f = bgf.files[0];
+    const b64 = await new Promise(res => {
+      const r = new FileReader();
+      r.onload = () => res(r.result.split(',')[1]);
+      r.readAsDataURL(f);
+    });
+    const ext = '.' + f.name.split('.').pop().toLowerCase();
+    await fetch(base_url + '/bg', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: trackName, ext, data: b64 })
+    });
+  }
   const r = await fetch(base_url + '/save', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })

@@ -86,8 +86,9 @@ def process(source: str, args) -> None:
             video = download.download_video(source, work / "_src", args.cookies)
             mp4 = render.render(video, out / "instrumental.wav", ass, out / "karaoke.mp4")
         elif src.suffix.lower() in render.AUDIO_EXT:
+            bg = Path(args.bg) if args.bg else render.find_bg(out)
             mp4 = render.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4",
-                                      bg=Path(args.bg) if args.bg else None)
+                                      bg=bg)
         else:
             mp4 = render.render(src, out / "instrumental.wav", ass, out / "karaoke.mp4")
         print(f"      -> {mp4} ({time.time() - t0:.0f}s)")

@@ -66,6 +66,16 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
     return out_mp4
 
 
+def find_bg(out: Path) -> Path | None:
+    """Фон, сохранённый из плеера (bg.jpg / bg.mp4 …) — для --render."""
+    for b in BG_FILES:
+        f = out / b
+        if f.exists():
+            return f
+    return None
+
+
+BG_FILES = ("bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.mp4", "bg.webm", "bg.mov")
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 # спокойный тёмно-синий градиент (не броский, не отвлекает)
