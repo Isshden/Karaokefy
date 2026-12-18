@@ -23,8 +23,13 @@
   button.alt { background: #1f6feb; }
   .lyrics { width: min(900px, 92vw); text-align: center; line-height: 1.6; }
   #lyrics-prep { font-size: 20px; font-weight: 600; min-height: 60px; width: 100%;
-                 background: #161b22; border: 1px solid #21262d; border-radius: 8px;
-                 padding: 14px; box-sizing: border-box; }
+                 position: relative; z-index: 1; padding: 14px; box-sizing: border-box; }
+  .bgbox { position: relative; border: 1px solid #21262d; border-radius: 8px;
+           overflow: hidden; min-height: 140px; background: #161b22; }
+  .bgbox video.bgvid { position: absolute; inset: 0; width: 100%; height: 100%;
+                        object-fit: cover; filter: brightness(.45); }
+  #bgoverlay { position: absolute; inset: 0; background: rgba(13,17,23,.45);
+               pointer-events: none; }
   #lyrics-sing { font-size: 54px; font-weight: 700; min-height: 150px; line-height: 1.3; }
   .ln { margin: 2px 0; }
   .ln:not(.cur) { opacity: .7; }
@@ -56,10 +61,7 @@
   #genlog { width: min(900px, 92vw); max-height: 180px; overflow: auto;
             background: #161b22; border: 1px solid #21262d; border-radius: 6px;
             padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0; }
-  #bgvid { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
-           z-index: -2; filter: brightness(.45); }
-  #bgoverlay { position: fixed; inset: 0; background: rgba(13,17,23,.45);
-               z-index: -1; pointer-events: none; }
+
   body[data-mode=gen] #editview, body[data-mode=gen] #sing { display: none; }
   body[data-mode=edit] #genview, body[data-mode=edit] #sing { display: none; }
   body[data-mode=sing] #genview, body[data-mode=sing] #editview { display: none; }
@@ -107,7 +109,10 @@
       <div id="lines"></div>
     </main>
     <aside class="edit-right">
-      <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера</div>
+      <div class="bgbox">
+        <div id="bgoverlay" hidden></div>
+        <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера</div>
+      </div>
       <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
     </aside>
   </div>
@@ -124,7 +129,6 @@
   <div id="lyrics-sing" class="lyrics">Загрузи трек из сервера</div>
 </div>
 
-<div id="bgoverlay" hidden></div>
 <div id="toast"></div>
 
 <script>
@@ -356,29 +360,30 @@ document.getElementById('rec').addEventListener('click', async () => {
   toast('Идёт запись…');
 });
 
-// Фон (картинка/видео) — живой превью + сохранение в трек
+// Фон предпросмотра (картинка/видео) — живой превью в блоке + сохранение в трек
 function clearBg() {
-  document.body.style.backgroundImage = '';
-  document.body.style.backgroundSize = '';
-  document.body.style.backgroundPosition = '';
-  const v = document.getElementById('bgvid'); if (v) v.remove();
+  const box = document.querySelector('.bgbox');
+  box.style.backgroundImage = '';
+  box.style.backgroundSize = '';
+  box.style.backgroundPosition = '';
+  const v = box.querySelector('video'); if (v) v.remove();
   document.getElementById('bgoverlay').hidden = true;
 }
 
 function setBg(url, isVideo) {
   clearBg();
+  const box = document.querySelector('.bgbox');
   if (isVideo) {
     const v = document.createElement('video');
-    v.id = 'bgvid'; v.src = url; v.muted = true; v.loop = true;
+    v.src = url; v.muted = true; v.loop = true;
     v.autoplay = true; v.playsInline = true;
-    document.body.prepend(v);
+    box.prepend(v);
     document.getElementById('bgoverlay').hidden = false;
   } else {
-    document.body.style.backgroundImage =
+    box.style.backgroundImage =
       `linear-gradient(rgba(13,17,23,.55),rgba(13,17,23,.55)), url("${url}")`;
-    document.body.style.backgroundSize = 'cover';
-    document.body.style.backgroundPosition = 'center';
-    document.body.style.backgroundAttachment = 'fixed';
+    box.style.backgroundSize = 'cover';
+    box.style.backgroundPosition = 'center';
   }
 }
 
