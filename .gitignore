@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 .venv-wx/
+runtime/
+bin/
+_tmp/
 out/
 _src/
 *.wav
