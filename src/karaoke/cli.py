@@ -86,7 +86,8 @@ def process(source: str, args) -> None:
             video = download.download_video(source, work / "_src", args.cookies)
             mp4 = render.render(video, out / "instrumental.wav", ass, out / "karaoke.mp4")
         elif src.suffix.lower() in render.AUDIO_EXT:
-            mp4 = render.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4")
+            mp4 = render.render_audio(out / "instrumental.wav", ass, out / "karaoke.mp4",
+                                      bg=Path(args.bg) if args.bg else None)
         else:
             mp4 = render.render(src, out / "instrumental.wav", ass, out / "karaoke.mp4")
         print(f"      -> {mp4} ({time.time() - t0:.0f}s)")
@@ -120,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Сдвиг тональности минуса в полутонах")
     p.add_argument("--tempo", type=float, default=1.0,
                    help="Темп минуса (0.5-2.0), pitch-preserving")
+    p.add_argument("--bg", default=None,
+                   help="Фон для audio-only mp4: картинка или видео (по умолчанию градиент)")
     p.add_argument("--render", action="store_true",
                    help="Дополнительно отрендерить karaoke.mp4 (видео + минус + ASS)")
     p.add_argument("--serve", metavar="DIR", help="Запустить сервер для плеера (каталог out)")

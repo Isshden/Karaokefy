@@ -67,15 +67,27 @@ def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
 
 
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus"}
+VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+# спокойный тёмно-синий градиент (не броский, не отвлекает)
+BG_GRADIENT = "gradients=s=1280x720:r=30:c0=0x0d1117:c1=0x1b2838:c2=0x233240:duration=86400"
 
 
-def render_audio(instrumental: Path, ass: Path, out_mp4: Path) -> Path:
-    """Видео из audio-only источника: тёмный фон + минус + burned ASS."""
+def render_audio(instrumental: Path, ass: Path, out_mp4: Path,
+                 bg: Path | None = None) -> Path:
+    """Видео из audio-only источника: фон (градиент или свой bg) + минус + burned ASS."""
     ass_escaped = str(ass).replace("\\", "/").replace(":", "\\:")
     vf = f"subtitles='{ass_escaped}'"
-    base = ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x10141c:s=1280x720:r=30",
-            "-i", str(instrumental), "-vf", vf, "-c:a", "aac", "-b:a", "192k",
-            "-shortest"]
+    if bg:
+        bg = Path(bg)
+        loop = (["-stream_loop", "-1"] if bg.suffix.lower() in VIDEO_EXT
+                else ["-loop", "1", "-framerate", "30"])
+        vf = ("scale=1280:720:force_original_aspect_ratio=increase,"
+              f"crop=1280:720,eq=brightness=-0.08," + vf)
+        base = ["ffmpeg", "-y", *loop, "-i", str(bg), "-i", str(instrumental)]
+    else:
+        base = ["ffmpeg", "-y", "-f", "lavfi", "-i", BG_GRADIENT,
+                "-i", str(instrumental)]
+    base += ["-vf", vf, "-c:a", "aac", "-b:a", "192k", "-shortest"]
     gpu = base + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", str(out_mp4)]
     r = subprocess.run(gpu, capture_output=True)
     if r.returncode != 0:
