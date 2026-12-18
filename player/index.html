@@ -57,6 +57,8 @@
   .pbar { height: 8px; background: #21262d; border-radius: 4px; overflow: hidden; }
   #pfill { height: 100%; width: 0; background: #3fb950; transition: width .5s; }
   #pstatus { color: #8b949e; font-size: 12px; text-align: center; margin-top: 6px; }
+  #renderbox { width: min(900px, 92vw); }
+  #rendertext { color: #8b949e; font-size: 12px; text-align: center; margin-top: 6px; }
   details summary { cursor: pointer; color: #8b949e; font-size: 13px; margin: 6px 0; }
   #genlog { width: min(900px, 92vw); max-height: 180px; overflow: auto;
             background: #161b22; border: 1px solid #21262d; border-radius: 6px;
@@ -116,6 +118,10 @@
       </div>
       <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
     </aside>
+  </div>
+  <div id="renderbox" hidden>
+    <div class="pbar"><div id="renderfill"></div></div>
+    <div id="rendertext"></div>
   </div>
 </div>
 
@@ -183,7 +189,7 @@ function wordFill(s, t, w, end) {
   if (t >= end) s.style.backgroundImage = 'linear-gradient(90deg,#ff6b35,#ff6b35)';
   else if (t >= w.t) {
     const p = Math.min(1, (t - w.t) / Math.max(0.05, end - w.t)) * 100;
-    s.style.backgroundImage = `linear-gradient(90deg,#ffd43b ${p}%,#e6edf3 ${p}%)`;
+    s.style.backgroundImage = `linear-gradient(90deg,#ff6b35 ${p}%,#e6edf3 ${p}%)`;
   } else s.style.backgroundImage = 'linear-gradient(90deg,#e6edf3,#e6edf3)';
 }
 
@@ -502,13 +508,28 @@ document.getElementById('save').addEventListener('click', async () => {
 });
 
 function pollRender() {
+  const box = document.getElementById('renderbox');
+  const fill = document.getElementById('renderfill');
+  const txt = document.getElementById('rendertext');
+  box.hidden = false;
+  fill.style.width = '0%';
+  txt.textContent = 'Рендер видео… 0%';
   const iv = setInterval(async () => {
     try {
       const s = await (await fetch(base_url() + '/status')).json();
-      if (s.state === 'done') { clearInterval(iv); toast('Видео готово: karaoke.mp4'); }
-      else if (s.state === 'error') { clearInterval(iv); toast('Ошибка рендера: ' + s.error); }
-    } catch { clearInterval(iv); }
-  }, 1500);
+      if (s.state === 'done') {
+        clearInterval(iv); fill.style.width = '100%'; box.hidden = true;
+        toast('Видео готово: karaoke.mp4');
+      } else if (s.state === 'error') {
+        clearInterval(iv); box.hidden = true;
+        toast('Ошибка рендера: ' + s.error);
+      } else {
+        const p = Math.round((s.progress || 0) * 100);
+        fill.style.width = p + '%';
+        txt.textContent = 'Рендер видео… ' + p + '%';
+      }
+    } catch { clearInterval(iv); box.hidden = true; }
+  }, 1000);
 }
 
 // Режимы

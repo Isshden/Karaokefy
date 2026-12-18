@@ -14,7 +14,7 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Karaoke,Arial,48,&H0000FF80,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,60,1
+Style: Karaoke,Arial,48,&H00356bff,&H00f3ede6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,60,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -83,8 +83,20 @@ VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 BG_GRADIENT = "gradients=s=1280x720:r=30:c0=0x0d1117:c1=0x1b2838:c2=0x233240:duration=86400"
 
 
+def _duration(path: Path) -> float:
+    import json
+    import subprocess
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                        "format=duration", "-of", "json", str(path)],
+                       capture_output=True)
+    try:
+        return float(json.loads(r.stdout)["format"]["duration"])
+    except Exception:
+        return 0.0
+
+
 def render_audio(instrumental: Path, ass: Path, out_mp4: Path,
-                 bg: Path | None = None) -> Path:
+                 bg: Path | None = None, progress=None) -> Path:
     """Видео из audio-only источника: фон (градиент или свой bg) + минус + burned ASS."""
     ass_escaped = str(ass).replace("\\", "/").replace(":", "\\:")
     vf = f"subtitles='{ass_escaped}'"
@@ -99,11 +111,26 @@ def render_audio(instrumental: Path, ass: Path, out_mp4: Path,
         base = ["ffmpeg", "-y", "-f", "lavfi", "-i", BG_GRADIENT,
                 "-i", str(instrumental)]
     base += ["-vf", vf, "-c:a", "aac", "-b:a", "192k", "-shortest"]
-    gpu = base + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", str(out_mp4)]
-    r = subprocess.run(gpu, capture_output=True)
-    if r.returncode != 0:
-        r = subprocess.run(base + ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p", str(out_mp4)],
-                           capture_output=True)
-        if r.returncode != 0:
-            raise RuntimeError(r.stderr.decode("utf-8", "ignore")[-500:])
-    return out_mp4
+    dur = _duration(instrumental)
+    best = 0.0
+    encodings = [["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"],
+                 ["-c:v", "libx264", "-crf", "21", "-pix_fmt", "yuv420p"]]
+    last_err = b""
+    for enc in encodings:
+        cmd = base + enc + ["-progress", "pipe:1", "-nostats", str(out_mp4)]
+        import tempfile
+        with tempfile.TemporaryFile() as errf:
+            r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errf)
+            for raw in r.stdout:
+                if progress and dur and raw.startswith(b"out_time_ms="):
+                    t = int(raw.split(b"=")[1] or 0) / 1_000_000
+                    best = max(best, min(1.0, t / dur))
+                    progress(best)
+            rc = r.wait()
+            errf.seek(0)
+            last_err = errf.read()
+        if rc == 0:
+            if progress:
+                progress(1.0)
+            return out_mp4
+    raise RuntimeError(last_err.decode("utf-8", "ignore")[-500:])
