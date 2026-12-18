@@ -36,6 +36,9 @@
                 border-radius: 4px; padding: 4px 8px; font-size: 14px; }
   #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
            padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
+  #genlog { width: min(900px, 92vw); max-height: 180px; overflow: auto;
+            background: #161b22; border: 1px solid #21262d; border-radius: 6px;
+            padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0; }
   #bgvid { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover;
            z-index: -2; filter: brightness(.45); }
   #bgoverlay { position: fixed; inset: 0; background: rgba(13,17,23,.45);
@@ -66,6 +69,12 @@
     <label>текст: <input type="file" id="lrc" accept=".lrc,.txt"></label>
     <label>фон: <input type="file" id="bgf" accept="image/*,video/*"></label>
   </div>
+  <div class="panel">
+    <input id="gensrc" placeholder="YouTube-ссылка, ytsearch1:запрос или путь к файлу" size="46">
+    <select id="genlang"><option value="">auto</option><option value="ru">ru</option><option value="en">en</option></select>
+    <button id="geng">Сгенерить</button>
+  </div>
+  <pre id="genlog" hidden></pre>
   <div id="lyrics-prep" class="lyrics">Загрузи трек из сервера или локально</div>
 
   <div id="edit" class="edit" hidden>
@@ -216,13 +225,16 @@ async function trackList() {
   return (await fetch(base_url + '/tracks.json')).json();
 }
 
+async function refreshList() {
+  const list = await trackList();
+  document.getElementById('tracksel').innerHTML =
+    list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+  return list;
+}
+
 document.getElementById('loadsrv').addEventListener('click', async () => {
-  try {
-    const list = await trackList();
-    document.getElementById('tracksel').innerHTML =
-      list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
-    toast(`Треков: ${list.length}`);
-  } catch { toast('Сервер не отвечает'); }
+  try { toast(`Треков: ${(await refreshList()).length}`); }
+  catch { toast('Сервер не отвечает'); }
 });
 document.getElementById('tracksel').addEventListener('change', async () => {
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
@@ -332,6 +344,54 @@ document.getElementById('bgf').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   setBg(URL.createObjectURL(f), f.type.startsWith('video'));
 });
+
+// Генерация через сервер
+const genlog = document.getElementById('genlog');
+let genTimer = null;
+
+function pollGen(base_url) {
+  clearInterval(genTimer);
+  genTimer = setInterval(async () => {
+    try {
+      const s = await (await fetch(base_url + '/status')).json();
+      genlog.hidden = false;
+      genlog.textContent = (s.log || []).join('\n') +
+        (s.error ? '\nОШИБКА: ' + s.error : '');
+      genlog.scrollTop = genlog.scrollHeight;
+      if (s.state === 'done') {
+        clearInterval(genTimer);
+        toast('Готово: ' + (s.track || ''));
+        refreshList().catch(() => {});
+      } else if (s.state === 'error') {
+        clearInterval(genTimer);
+        toast('Ошибка генерации');
+      }
+    } catch { clearInterval(genTimer); toast('Сервер пропал'); }
+  }, 2000);
+}
+
+document.getElementById('geng').addEventListener('click', async () => {
+  const source = document.getElementById('gensrc').value.trim();
+  if (!source) return toast('Введи источник');
+  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  try {
+    const r = await fetch(base_url + '/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source,
+                             lang: document.getElementById('genlang').value || null })
+    });
+    if (r.status === 409) return toast('Уже генерируется');
+    if (!r.ok) return toast('Ошибка запуска');
+    toast('Генерация пошла…');
+    pollGen(base_url);
+  } catch { toast('Сервер не отвечает'); }
+});
+
+// если генерация уже идёт — подключаемся к логу
+fetch(document.getElementById('server').value.replace(/\/$/, '') + '/status')
+  .then(r => r.json())
+  .then(s => { if (s.state === 'running') pollGen(document.getElementById('server').value.replace(/\/$/, '')); })
+  .catch(() => {});
 
 // Правка
 document.getElementById('apply').addEventListener('click', apply);

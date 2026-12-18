@@ -1,13 +1,54 @@
-"""Сервер для плеера: корень проекта (player + out) + /tracks.json."""
+"""Сервер для плеера: корень проекта (player + out) + /tracks.json + /generate."""
 from __future__ import annotations
 
+import contextlib
 import json
-from functools import partial
+import threading
+import types
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import cli
+
 
 BG_FILES = ("bg.jpg", "bg.jpeg", "bg.png", "bg.webp", "bg.mp4", "bg.webm", "bg.mov")
+
+GEN = {"state": "idle", "source": "", "log": [], "error": "", "track": ""}
+
+
+class _Cap:
+    """Перехват stdout пайплайна -> живой хвост лога в GEN."""
+
+    def write(self, s):
+        for ln in s.splitlines():
+            if ln.strip():
+                GEN["log"] = (GEN["log"] + [ln])[-30:]
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+def _default_cookies():
+    """Cookies браузера по-дефолту (профиль Zen, если есть) — для бот-чека YouTube."""
+    profiles = Path.home() / "AppData" / "Roaming" / "Zen" / "Profiles"
+    for d in profiles.glob("*"):
+        return f"firefox:{d}"
+    return None
+
+
+def _generate(source: str, opts) -> None:
+    GEN.update(state="running", source=source, log=[], error="", track="")
+    try:
+        with contextlib.redirect_stdout(_Cap()):
+            cli.process(source, opts)
+        tail = GEN["log"][-1] if GEN["log"] else ""
+        if "-> " in tail:
+            GEN["track"] = Path(tail.split("-> ")[-1].strip()).name
+        GEN["state"] = "done"
+    except Exception as e:
+        GEN["error"] = str(e)
+        GEN["state"] = "error"
 
 
 def tracks(out_dir: Path) -> list[dict]:
@@ -39,11 +80,44 @@ def make_handler(root: Path, out_dir: Path):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if self.path == "/status":
+                body = json.dumps(GEN, ensure_ascii=False).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path in ("/", "/index.html"):
                 self.path = "/player/index.html"
             super().do_GET()
 
         def do_POST(self):
+            if self.path == "/generate":
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length))
+                source = str(data.get("source", "")).strip()
+                if not source:
+                    self.send_error(400, "source required")
+                    return
+                if GEN["state"] == "running":
+                    self.send_error(409, "busy")
+                    return
+                opts = types.SimpleNamespace(
+                    out=str(out_dir), lang=data.get("lang") or None,
+                    model="htdemucs", whisper="large-v3", gap=0.4,
+                    cookies=data.get("cookies") or _default_cookies(),
+                    asr_lyrics=bool(data.get("asr_lyrics", False)), no_align=False,
+                    pitch=float(data.get("pitch", 0) or 0),
+                    tempo=float(data.get("tempo", 1) or 1),
+                    bg=None, render=False)
+                threading.Thread(target=_generate, args=(source, opts),
+                                 daemon=True).start()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+                return
             if self.path == "/save":
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
