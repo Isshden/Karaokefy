@@ -72,8 +72,8 @@
   .seekbar { width: 100%; display: flex; gap: 10px; align-items: center; }
   .seekbar input { flex: 1; accent-color: #ff6b35; }
   .seekbar span { color: #8b949e; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .lineinputs { flex: 1; min-width: 0; display: flex; align-items: center; }
-  .wcell { position: relative; flex: none; min-width: 24px;
+  .lineinputs { flex: 1; min-width: 0; position: relative; height: 28px; }
+  .wcell { position: absolute; top: 0; bottom: 0; min-width: 24px;
            background: rgba(31,111,235,.16); border: 1px solid #21262d;
            border-radius: 4px; }
   .wcell.sel { outline: 1px solid #ff6b35; }
@@ -317,14 +317,10 @@ function renderEdit() {
     lineWins[li] = { s: S, e: E };
     const span = Math.max(0.5, E - S);
     line.forEach((w, wi) => {
-      if (wi > 0) {
-        const gap = document.createElement('div');
-        gap.className = 'wpause';
-        gap.style.width = (Math.max(0, w.t - line[wi - 1].e) / span * 100) + '%';
-        inputs.appendChild(gap);
-      }
       const cell = document.createElement('div');
       cell.className = 'wcell';
+      // абсолютный таймлайн: позиция = (t − S)/span, не зависит от соседей
+      cell.style.left = ((w.t - S) / span * 100) + '%';
       cell.style.width = (Math.max(0.05, w.e - w.t) / span * 100) + '%';
       const inp = document.createElement('input');
       inp.value = w.w;
@@ -369,7 +365,7 @@ function startDrag(ev, li, wi, mode) {
   const S = win ? Math.min(win.s, lb[0].t) : lb[0].t;
   const E = win ? Math.max(win.e, lb[lb.length - 1].e) : lb[lb.length - 1].e;
   drag = { li, wi, mode, row: document.querySelectorAll('#lines .line')[li],
-           span: Math.max(0.5, E - S),
+           span: Math.max(0.5, E - S), S,
            x0: ev.clientX, t0: lb[wi].t, e0: lb[wi].e };
 }
 
@@ -383,11 +379,9 @@ window.addEventListener('pointermove', ev => {
   const w = eff[drag.li][drag.wi];
   w.t = t * +speedEl.value + +offsetEl.value;
   w.e = e * +speedEl.value + +offsetEl.value;
-  drag.row.querySelectorAll('.wcell')[drag.wi].style.width = (Math.max(0.05, e - t) / drag.span * 100) + '%';
-  const pauses = drag.row.querySelectorAll('.wpause');
-  if (drag.wi > 0) pauses[drag.wi - 1].style.width = (Math.max(0, t - base[drag.li][drag.wi - 1].e) / drag.span * 100) + '%';
-  if (drag.wi < base[drag.li].length - 1)
-    pauses[drag.wi].style.width = (Math.max(0, base[drag.li][drag.wi + 1].t - e) / drag.span * 100) + '%';
+  const cellEl = drag.row.querySelectorAll('.wcell')[drag.wi];
+  cellEl.style.left = ((t - drag.S) / drag.span * 100) + '%';
+  cellEl.style.width = (Math.max(0.05, e - t) / drag.span * 100) + '%';
   renderKey = ''; render(audio.currentTime); showInsp();
 });
 window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); } });
@@ -462,10 +456,8 @@ window.addEventListener('pointermove', ev => {
     const w = eff[wdrag.li][wdrag.wi];
     w.t = t2 * +speedEl.value + +offsetEl.value;
     w.e = e2 * +speedEl.value + +offsetEl.value;
+    wdrag.cell.style.left = ((t2 - S) / span * 100) + '%';
     wdrag.cell.style.width = (Math.max(0.05, e2 - t2) / span * 100) + '%';
-    const pauses = wdrag.cell.parentElement.querySelectorAll('.wpause');
-    if (wdrag.wi > 0) pauses[wdrag.wi - 1].style.width = (Math.max(0, t2 - base[wdrag.li][wdrag.wi - 1].e) / span * 100) + '%';
-    if (wdrag.wi < base[wdrag.li].length - 1) pauses[wdrag.wi].style.width = (Math.max(0, base[wdrag.li][wdrag.wi + 1].t - e2) / span * 100) + '%';
     wdrag.ghost.textContent = wdrag.cell.querySelector('input').value +
       ' ' + (dx >= 0 ? '+' : '') + dx.toFixed(1) + 's';
     renderKey = ''; render(audio.currentTime); showInsp();
