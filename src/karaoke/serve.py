@@ -177,12 +177,8 @@ def make_handler(root: Path, cfg: dict):
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(target.stat().st_size))
                 self.end_headers()
-                with open(target, "rb") as f:
-                    while True:
-                        chunk = f.read(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
+                data = target.read_bytes()  # хендл закрывается сразу: файл не блокируется
+                self.wfile.write(data)
                 return
             if self.path in ("/", "/index.html"):
                 self.path = "/player/index.html"

@@ -21,6 +21,17 @@ def _slug(name: str) -> str:
     return re.sub(r"[^\w\- ]", "", name or "track").strip().replace(" ", "_")[:60]
 
 
+def _move(src: Path, dst: Path) -> None:
+    """replace с ретраями: файл может быть кратковременно открыт (стрим плеера)."""
+    for i in range(4):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            time.sleep(2)
+    src.replace(dst)
+
+
 def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
     """whisperx forced alignment в отдельном venv; при сбое — тайминги ASR."""
     vpy = Path(__file__).resolve().parents[2] / ".venv-wx" / "Scripts" / "python.exe"
@@ -82,7 +93,7 @@ def process(source: str, args) -> None:
     stems = separate.separate(wav, out, model=args.model)
     for name, path in (("instrumental.wav", stems["instrumental"]),
                        ("vocals.wav", stems["vocals"])):
-        path.replace(out / name)
+        _move(path, out / name)
     if args.pitch or args.tempo != 1.0:
         from . import transpose
         transpose.transpose_stems(out, args.pitch, args.tempo)
