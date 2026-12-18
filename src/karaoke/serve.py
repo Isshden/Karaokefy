@@ -34,6 +34,35 @@ def make_handler(root: Path, out_dir: Path):
                 self.path = "/player/index.html"
             super().do_GET()
 
+        def do_POST(self):
+            if self.path == "/save":
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length))
+                name = Path(str(data.get("name", ""))).name  # без path traversal
+                out = out_dir / name
+                if not out.is_dir():
+                    self.send_error(404, "track not found")
+                    return
+                from .lrc import _stamp
+                word_lines, plain_lines = [], []
+                for line in data.get("lines", []):
+                    if not line:
+                        continue
+                    word_lines.append(" ".join(
+                        _stamp(w["t"]) + w["w"] for w in line))
+                    plain_lines.append(_stamp(line[0]["t"]) + " " +
+                                       " ".join(w["w"] for w in line))
+                (out / "lyrics.lrc").write_text("\n".join(word_lines) + "\n",
+                                                encoding="utf-8")
+                (out / "lyrics_plain.lrc").write_text("\n".join(plain_lines) + "\n",
+                                                     encoding="utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok": true}')
+                return
+            self.send_error(404)
+
         def log_message(self, *a):  # тишина
             pass
 

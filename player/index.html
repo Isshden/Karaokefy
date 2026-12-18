@@ -6,21 +6,31 @@
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column;
-         align-items: center; justify-content: center; gap: 24px;
+         align-items: center; gap: 18px; padding: 24px;
          background: #0d1117; color: #e6edf3; font-family: system-ui, sans-serif; }
   h1 { font-size: 18px; font-weight: 600; opacity: .8; margin: 0; }
-  .panel { display: flex; gap: 12px; align-items: center; }
+  .panel { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+           justify-content: center; }
   input[type=file] { color: #8b949e; }
   button { background: #238636; color: #fff; border: 0; border-radius: 6px;
-           padding: 10px 20px; font-size: 15px; cursor: pointer; }
+           padding: 8px 16px; font-size: 14px; cursor: pointer; }
   button:hover { background: #2ea043; }
-  #lyrics { width: min(900px, 90vw); min-height: 120px; text-align: center;
+  button.alt { background: #1f6feb; }
+  #lyrics { width: min(900px, 92vw); min-height: 90px; text-align: center;
             font-size: 26px; line-height: 1.6; }
-  .w { color: #6e7681; transition: color .1s; cursor: pointer; }
+  .w { color: #6e7681; cursor: pointer; }
   .w.done { color: #e6edf3; }
   .w.active { color: #3fb950; text-shadow: 0 0 12px rgba(63,185,80,.6); }
   #time { font-variant-numeric: tabular-nums; color: #8b949e; font-size: 14px; }
-  #bar { width: min(900px, 90vw); accent-color: #238636; }
+  #bar { width: min(900px, 92vw); accent-color: #238636; }
+  #edit { width: min(900px, 92vw); border-top: 1px solid #21262d; padding-top: 14px; }
+  #edit[hidden] { display: none; }
+  .line { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  .line .t { color: #8b949e; font-size: 12px; width: 52px; font-variant-numeric: tabular-nums; }
+  .line input { flex: 1; background: #161b22; border: 1px solid #21262d; color: #e6edf3;
+                border-radius: 4px; padding: 4px 8px; font-size: 14px; }
+  #toast { position: fixed; bottom: 16px; right: 16px; background: #238636; color: #fff;
+           padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; }
 </style>
 </head>
 <body>
@@ -37,93 +47,157 @@
 </div>
 <input type="range" id="bar" min="0" max="1000" value="0">
 <div id="time">0:00 / 0:00</div>
-<div id="lyrics">Загрузи instrumental.wav и lyrics.lrc</div>
+<div id="lyrics">Загрузи минус и текст</div>
+
+<div id="edit" hidden>
+  <div class="panel">
+    <label>offset <input type="range" id="offset" min="-5" max="5" step="0.1" value="0">
+      <span id="offsetv">0.0</span>c</label>
+    <label>скорость <input type="range" id="speed" min="0.8" max="1.2" step="0.01" value="1">
+      <span id="speedv">1.00</span>×</label>
+    <button id="apply" class="alt">Превью</button>
+    <button id="save">Сохранить</button>
+  </div>
+  <div id="lines"></div>
+</div>
+<div id="toast"></div>
 
 <script>
-// LRC с пословными тегами: "[00:12.30]слово [00:12.70]ещё ..."
 function parseLRC(text) {
   const lines = [];
   for (const raw of text.split(/\r?\n/)) {
     const re = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]([^\[]*)/g;
-    let m, words = [];
+    let m;
     while ((m = re.exec(raw))) {
       const t = parseInt(m[1]) * 60 + parseFloat(m[2]);
-      for (const w of m[3].trim().split(/\s+/).filter(Boolean)) words.push({ t, w });
-      if (words.length) lines.push(words); // каждая строка LRC = строка текста
+      const words = m[3].trim().split(/\s+/).filter(Boolean)
+        .map(w => ({ t, w }));
+      if (words.length) lines.push(words);
     }
   }
-  return lines; // [[{t,w},...], ...]
+  return lines;
 }
 
 const audio = new Audio();
 const lyricsEl = document.getElementById('lyrics');
 const bar = document.getElementById('bar');
 const timeEl = document.getElementById('time');
-let lines = [], playing = false;
-
-document.getElementById('lrc').addEventListener('change', async e => {
-  lines = parseLRC(await e.target.files[0].text());
-  render(0);
-});
-document.getElementById('audio').addEventListener('change', e => {
-  audio.src = URL.createObjectURL(e.target.files[0]);
-});
-document.getElementById('play').addEventListener('click', () => {
-  if (!audio.src) return alert('Загрузи минус (audio)');
-  playing ? audio.pause() : audio.play();
-  playing = !playing;
-});
-
-// Серверный режим: tracks.json + автозагрузка
-const tracksel = document.getElementById('tracksel');
-document.getElementById('loadsrv').addEventListener('click', async () => {
-  const base = document.getElementById('server').value.replace(/\/$/, '');
-  const list = await (await fetch(base + '/tracks.json')).json();
-  tracksel.innerHTML = list.map((t, i) =>
-    `<option value="${i}">${t.name}</option>`).join('');
-});
-tracksel.addEventListener('change', async () => {
-  const base = document.getElementById('server').value.replace(/\/$/, '');
-  const list = await (await fetch(base + '/tracks.json')).json();
-  const t = list[+tracksel.value];
-  audio.src = base + '/out/' + t.audio;
-  lines = parseLRC(await (await fetch(base + '/out/' + t.lrc)).text());
-  curLine = -1; render(0);
-});
-audio.addEventListener('play', () => { playing = true; tick(); });
-audio.addEventListener('pause', () => { playing = false; });
-
+const editEl = document.getElementById('edit');
+let base = [];        // оригинальные тайминги + текущий текст
+let eff = [];         // применённые offset/speed
 let curLine = -1;
+let trackName = null;
+
+const offsetEl = document.getElementById('offset');
+const speedEl = document.getElementById('speed');
+
 function fmt(t) {
   const m = Math.floor(t / 60), s = Math.floor(t % 60);
   return m + ':' + String(s).padStart(2, '0');
 }
+
+function apply() {
+  const off = +offsetEl.value, sp = +speedEl.value;
+  document.getElementById('offsetv').textContent = off.toFixed(1);
+  document.getElementById('speedv').textContent = sp.toFixed(2);
+  audio.playbackRate = sp;
+  eff = base.map(line => line.map(w => ({ t: w.t * sp + off, w: w.w })));
+  curLine = -1; render(audio.currentTime); renderEdit();
+}
+
 function render(t) {
-  let idx = lines.findIndex(l => l[l.length - 1].t >= t);
-  if (idx === -1) idx = lines.length - 1;
+  if (!eff.length) return;
+  let idx = eff.findIndex(l => l[l.length - 1].t >= t);
+  if (idx === -1) idx = eff.length - 1;
   if (idx !== curLine) {
     curLine = idx;
-    lyricsEl.innerHTML = lines[idx].map((x, i) =>
+    lyricsEl.innerHTML = eff[idx].map((x, i) =>
       `<span class="w" data-i="${i}">${x.w}</span>`).join(' ');
     lyricsEl.querySelectorAll('.w').forEach(el =>
-      el.onclick = () => { audio.currentTime = lines[idx][+el.dataset.i].t; });
+      el.onclick = () => { audio.currentTime = eff[idx][+el.dataset.i].t; });
   }
-  const spans = lyricsEl.querySelectorAll('.w');
-  spans.forEach((el, i) => {
-    const w = lines[idx][i];
-    const next = lines[idx][i + 1];
+  lyricsEl.querySelectorAll('.w').forEach((el, i) => {
+    const w = eff[idx][i], next = eff[idx][i + 1];
     const end = next ? next.t : w.t + 0.4;
     el.className = 'w ' + (t >= end ? 'done' : t >= w.t ? 'active' : '');
   });
 }
+
+function renderEdit() {
+  const host = document.getElementById('lines');
+  host.innerHTML = '';
+  base.forEach((line, li) => {
+    const row = document.createElement('div');
+    row.className = 'line';
+    const t = document.createElement('span');
+    t.className = 't'; t.textContent = fmt(line[0].t);
+    row.appendChild(t);
+    line.forEach((w, wi) => {
+      const inp = document.createElement('input');
+      inp.value = w.w;
+      inp.oninput = () => {
+        w.w = inp.value;
+        if (eff && eff[li]) eff[li][wi].w = inp.value;
+        curLine = -1; render(audio.currentTime);
+      };
+      row.appendChild(inp);
+    });
+    host.appendChild(row);
+  });
+}
+
+function setLines(lines, name) {
+  base = lines; eff = null; trackName = name;
+  editEl.hidden = false;
+  apply();
+}
+
+document.getElementById('loadsrv').addEventListener('click', async () => {
+  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const list = await (await fetch(base_url + '/tracks.json')).json();
+  document.getElementById('tracksel').innerHTML =
+    list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+});
+document.getElementById('tracksel').addEventListener('change', async () => {
+  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const list = await (await fetch(base_url + '/tracks.json')).json();
+  const t = list[+document.getElementById('tracksel').value];
+  audio.src = base_url + '/out/' + t.audio;
+  setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
+});
+document.getElementById('audio').addEventListener('change', e => {
+  audio.src = URL.createObjectURL(e.target.files[0]);
+});
+document.getElementById('lrc').addEventListener('change', async e => {
+  setLines(parseLRC(await e.target.files[0].text()), null);
+});
+document.getElementById('play').addEventListener('click', () => {
+  if (!audio.src) return alert('Загрузи минус');
+  audio.paused ? audio.play() : audio.pause();
+});
+document.getElementById('apply').addEventListener('click', apply);
+document.getElementById('save').addEventListener('click', async () => {
+  if (!trackName) return alert('Трек не выбран с сервера');
+  const base_url = document.getElementById('server').value.replace(/\/$/, '');
+  const r = await fetch(base_url + '/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: trackName, lines: eff })
+  });
+  const toast = document.getElementById('toast');
+  toast.textContent = r.ok ? 'Сохранено' : 'Ошибка';
+  toast.style.opacity = 1; setTimeout(() => toast.style.opacity = 0, 2000);
+});
+audio.addEventListener('play', tick);
 function tick() {
   const t = audio.currentTime, d = audio.duration || 0;
   bar.value = d ? t / d * 1000 : 0;
   timeEl.textContent = fmt(t) + ' / ' + fmt(d);
   render(t);
-  if (playing) requestAnimationFrame(tick);
+  if (!audio.paused) requestAnimationFrame(tick);
 }
-bar.addEventListener('input', () => { if (audio.duration) audio.currentTime = bar.value / 1000 * audio.duration; });
+bar.addEventListener('input', () => {
+  if (audio.duration) audio.currentTime = bar.value / 1000 * audio.duration;
+});
 </script>
 </body>
 </html>
