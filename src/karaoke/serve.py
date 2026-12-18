@@ -1,0 +1,47 @@
+"""Сервер для плеера: корень проекта (player + out) + /tracks.json."""
+from __future__ import annotations
+
+import json
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+def tracks(out_dir: Path) -> list[dict]:
+    out = []
+    for d in sorted(out_dir.iterdir()):
+        if d.is_dir() and (d / "instrumental.wav").exists() and (d / "lyrics.lrc").exists():
+            out.append({"name": d.name,
+                        "audio": f"{d.name}/instrumental.wav",
+                        "lrc": f"{d.name}/lyrics.lrc"})
+    return out
+
+
+def make_handler(root: Path, out_dir: Path):
+    class Handler(SimpleHTTPRequestHandler):
+        directory = str(root)
+
+        def do_GET(self):
+            if self.path == "/tracks.json":
+                body = json.dumps(tracks(out_dir), ensure_ascii=False).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path in ("/", "/index.html"):
+                self.path = "/player/index.html"
+            super().do_GET()
+
+        def log_message(self, *a):  # тишина
+            pass
+
+    return Handler
+
+
+def serve(out_dir: Path, port: int) -> None:
+    root = Path(__file__).resolve().parents[2]
+    out_dir = out_dir.resolve()
+    print(f"Сервер: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
+    ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, out_dir)).serve_forever()

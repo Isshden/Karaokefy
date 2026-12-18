@@ -1,0 +1,125 @@
+"""CLI: source -> минус + вокал + LRC с таймингами.
+
+Использование:
+    python -m karaoke <ссылка_или_файл> [--out DIR] [--lang ru] [--render]
+    python -m karaoke --batch tracks.txt [--out DIR]
+    python -m karaoke --serve out [--port 8765]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+from . import download, separate, transcribe, lrc, lyrics_source
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^\w\- ]", "", name or "track").strip().replace(" ", "_")[:60]
+
+
+def process(source: str, args) -> None:
+    t0 = time.time()
+    work = Path(args.out)
+    print(f"[1/4] Скачивание: {source}")
+    wav, meta = download.download(source, work / "_src", cookies=args.cookies)
+    title = meta.get("title") or "track"
+    out = work / _slug(title)
+    out.mkdir(parents=True, exist_ok=True)
+    print(f"      -> {title} ({time.time() - t0:.0f}s)")
+
+    print(f"[2/4] Разделение ({args.model}, device={separate.device()})")
+    stems = separate.separate(wav, out, model=args.model)
+    for name, path in (("instrumental.wav", stems["instrumental"]),
+                       ("vocals.wav", stems["vocals"])):
+        path.replace(out / name)
+    print(f"      -> instrumental + vocals ({time.time() - t0:.0f}s)")
+
+    print("[3/4] Слова")
+    official = None
+    if not args.asr_lyrics:
+        artist, t = lyrics_source.split_title(title)
+        official = lyrics_source.best_synced(t, artist, meta.get("duration"))
+    if official:
+        groups = lyrics_source.to_words(
+            lyrics_source.parse_synced(official["syncedLyrics"]))
+        meta["lyrics_source"] = f"lrclib:{official['id']}"
+        print(f"      -> официальные (lrclib #{official['id']})")
+    else:
+        groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
+                                       model_size=args.whisper)
+        meta["lyrics_source"] = "asr"
+        print(f"      -> ASR ({time.time() - t0:.0f}s)")
+    words = [w for g in groups for w in g]
+
+    print("[4/4] LRC")
+    lrc.write_lrc(groups, out / "lyrics.lrc", title=title, gap=args.gap)
+    lrc.write_plain_lrc(groups, out / "lyrics_plain.lrc", gap=args.gap)
+    (out / "lyrics.txt").write_text(
+        " ".join(w.text for w in words) + "\n", encoding="utf-8")
+    (out / "words.json").write_text(
+        json.dumps([{"w": w.text, "s": round(w.start, 2), "e": round(w.end, 2)}
+                    for w in words], ensure_ascii=False), encoding="utf-8")
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
+                                   encoding="utf-8")
+
+    if args.render:
+        from . import render
+        print("[5/5] mp4-рендер (видео + минус + ASS)")
+        ass = render.write_ass(groups, out / "lyrics.ass", title=title, gap=args.gap)
+        video = (download.download_video(source, work / "_src", args.cookies)
+                 if download.is_url(source) else Path(source))
+        mp4 = render.render(video, out / "instrumental.wav", ass, out / "karaoke.mp4")
+        print(f"      -> {mp4} ({time.time() - t0:.0f}s)")
+
+    print(f"Готово за {time.time() - t0:.0f}s -> {out}")
+
+
+def _sources(args) -> list[str]:
+    if args.batch:
+        lines = Path(args.batch).read_text(encoding="utf-8").splitlines()
+        return [ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")]
+    return [args.source] if args.source else []
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="KaraokeMaker: минус + таймированные слова")
+    p.add_argument("source", nargs="?", help="YouTube-ссылка, ytsearch1:запрос или локальный файл")
+    p.add_argument("--batch", help="Файл со списком источников (по строке)")
+    p.add_argument("--out", default="out", help="Каталог результата")
+    p.add_argument("--lang", default=None, help="Язык вокала (ru/en/...), иначе авто")
+    p.add_argument("--model", default="htdemucs", help="Demucs-модель")
+    p.add_argument("--whisper", default="large-v3", help="Размер Whisper-модели")
+    p.add_argument("--gap", type=float, default=0.4, help="Пауза для разбиения на строки, c")
+    p.add_argument("--cookies", default=None,
+                   help="Браузер (edge/chrome/firefox), «firefox:путь_к_профилю» или cookies.txt")
+    p.add_argument("--asr-lyrics", action="store_true",
+                   help="Force ASR-текст вместо официальных слов из lrclib")
+    p.add_argument("--render", action="store_true",
+                   help="Дополнительно отрендерить karaoke.mp4 (видео + минус + ASS)")
+    p.add_argument("--serve", metavar="DIR", help="Запустить сервер для плеера (каталог out)")
+    p.add_argument("--port", type=int, default=8765)
+    args = p.parse_args(argv)
+
+    if args.serve:
+        from .serve import serve
+        serve(Path(args.serve), args.port)
+        return 0
+
+    sources = _sources(args)
+    if not sources:
+        p.error("нужен source, --batch или --serve")
+    for i, src in enumerate(sources, 1):
+        print(f"\n=== [{i}/{len(sources)}] {src}")
+        try:
+            process(src, args)
+        except Exception as e:
+            print(f"  ОШИБКА: {e}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

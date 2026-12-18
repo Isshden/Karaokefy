@@ -1,0 +1,66 @@
+"""ASS-караоке (posловная подсветка) и рендер mp4: видео + минус + burned subtitles."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from .transcribe import Word
+
+ASS_HEADER = """[Script Info]
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Karaoke,Arial,48,&H0000FF80,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,2,30,30,60,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def _ass_time(t: float) -> str:
+    h = int(t // 3600)
+    m = int((t % 3600) // 60)
+    s = t % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
+
+
+def write_ass(groups: list[list[Word]], out: Path, title: str = "",
+              gap: float = 0.4, max_words: int = 9) -> Path:
+    """Word-level karaoke ASS: каждое слово со своим \\k-таймингом."""
+    from .lrc import _group_lines
+    lines = _group_lines(groups, gap, max_words)
+    events = []
+    for line in lines:
+        text = ""
+        for i, w in enumerate(line):
+            dur_cs = max(1, int((w.end - w.start) * 100))
+            text += "{\\k%d}" % dur_cs + w.text + (" " if i < len(line) - 1 else "")
+        end = line[-1].end + 0.3
+        events.append(
+            f"Dialogue: 0,{_ass_time(line[0].start)},{_ass_time(end)},"
+            f"Karaoke,,0,0,0,,{text}")
+    header = ASS_HEADER.format(w=1280, h=720)
+    if title:
+        header += f"; {title}\n"
+    out.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return out
+
+
+def render(video: Path, instrumental: Path, ass: Path, out_mp4: Path) -> Path:
+    """Видео из video + звук из instrumental + burned ASS. GPU (nvenc), fallback libx264."""
+    ass_escaped = str(ass).replace("\\", "/").replace(":", "\\:")
+    vf = f"subtitles='{ass_escaped}'"
+    base = ["ffmpeg", "-y", "-i", str(video), "-i", str(instrumental),
+            "-map", "0:v:0", "-map", "1:a:0", "-vf", vf, "-c:a", "aac", "-b:a", "192k"]
+    gpu = base + ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23", str(out_mp4)]
+    r = subprocess.run(gpu, capture_output=True)
+    if r.returncode != 0:
+        r = subprocess.run(base + ["-c:v", "libx264", "-crf", "21", str(out_mp4)],
+                           capture_output=True)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.decode("utf-8", "ignore")[-500:])
+    return out_mp4

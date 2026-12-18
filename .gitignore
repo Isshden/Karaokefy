@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+out/
+_src/
+*.wav
+*.mp4
+*.webm
+test_*
+.DS_Store
