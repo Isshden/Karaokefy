@@ -180,7 +180,7 @@ def make_handler(root: Path, cfg: dict):
                 data = target.read_bytes()  # хендл закрывается сразу: файл не блокируется
                 self.wfile.write(data)
                 return
-            if self.path in ("/", "/index.html"):
+            if self.path.split("?")[0] in ("/", "/index.html"):
                 html = (root / "player" / "index.html").read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
