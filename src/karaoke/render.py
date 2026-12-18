@@ -123,13 +123,19 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
         ld, md = ImageDraw.Draw(layer), ImageDraw.Draw(mask)
         widths = [font.getlength(w.text) for w in line]
         total = sum(widths) + 12 * (len(line) - 1)
+        if total > W - 60:  # длинная строка: шрифт уменьшается, чтобы влезть в кадр
+            fnt = _font(max(24, int(48 * (W - 60) / total)))
+            widths = [fnt.getlength(w.text) for w in line]
+            total = sum(widths) + 12 * (len(line) - 1)
+        else:
+            fnt = font
         x = (W - total) / 2
         for w, wd in zip(line, widths):
-            d.text((x, y), w.text, font=font, fill=WHITE)
+            d.text((x, y), w.text, font=fnt, fill=WHITE)
             f = min(1.0, max(0.0, (t - w.start) / max(0.05, w.end - w.start)))
             if f > 0.0:
-                ld.text((x, y), w.text, font=font, fill=ORANGE)
-                md.rectangle((0, 0, int(x + wd * f), ZONE), fill=255)
+                ld.text((x, y), w.text, font=fnt, fill=ORANGE)
+                md.rectangle((0, 0, min(W, max(0, int(x + wd * f))), ZONE), fill=255)
             x += wd + 12
         img.paste(layer, (0, 0), mask)
 
