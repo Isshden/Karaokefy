@@ -217,20 +217,28 @@ async function trackList() {
 }
 
 document.getElementById('loadsrv').addEventListener('click', async () => {
-  const list = await trackList();
-  document.getElementById('tracksel').innerHTML =
-    list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+  try {
+    const list = await trackList();
+    document.getElementById('tracksel').innerHTML =
+      list.map((t, i) => `<option value="${i}">${t.name}</option>`).join('');
+    toast(`Треков: ${list.length}`);
+  } catch { toast('Сервер не отвечает'); }
 });
 document.getElementById('tracksel').addEventListener('change', async () => {
   const base_url = document.getElementById('server').value.replace(/\/$/, '');
-  const list = await trackList();
-  const t = list[+document.getElementById('tracksel').value];
-  audio.src = base_url + '/out/' + t.audio;
-  guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
-  if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
-  else clearBg();
-  setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
+  toast('Загрузка трека…');
+  try {
+    const list = await trackList();
+    const t = list[+document.getElementById('tracksel').value];
+    audio.src = base_url + '/out/' + t.audio;
+    guide.src = t.vocals ? base_url + '/out/' + t.vocals : '';
+    if (t.bg) setBg(base_url + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+    else clearBg();
+    setLines(parseLRC(await (await fetch(base_url + '/out/' + t.lrc)).text()), t.name);
+    audio.play().catch(() => {});
+  } catch { toast('Ошибка загрузки трека'); }
 });
+audio.addEventListener('error', () => toast('Ошибка аудио'));
 document.getElementById('audio').addEventListener('change', e => {
   audio.src = URL.createObjectURL(e.target.files[0]);
 });
