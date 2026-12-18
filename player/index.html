@@ -81,9 +81,10 @@
             background: #161b22; border: 1px solid #21262d; border-radius: 6px;
             padding: 8px; font-size: 12px; white-space: pre-wrap; margin: 0; }
 
-  .insp { display: flex; gap: 8px; align-items: center; background: #161b22;
+  .insp { display: flex; flex-direction: column; gap: 6px; background: #161b22;
           border: 1px solid #21262d; border-radius: 6px; padding: 6px 10px;
-          margin-bottom: 8px; font-size: 13px; flex-wrap: wrap; }
+          margin-bottom: 8px; font-size: 13px; }
+  .irow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .insp input { width: 70px; background: #0d1117; border: 1px solid #30363d;
                 color: #e6edf3; border-radius: 4px; padding: 3px 6px; }
   .insp button { padding: 3px 8px; font-size: 12px; }
@@ -133,13 +134,17 @@
     </aside>
     <main class="edit-center">
       <div id="insp" hidden>
-        <b id="inspw"></b>
-        <label>старт <input type="number" id="istart" step="0.05" min="0"></label>
-        <label>конец <input type="number" id="iend" step="0.05" min="0"></label>
-        <button class="alt" data-n="s-">старт −0.1</button>
-        <button class="alt" data-n="s+">старт +0.1</button>
-        <button class="alt" data-n="e-">конец −0.1</button>
-        <button class="alt" data-n="e+">конец +0.1</button>
+        <div class="irow">
+          <b id="inspw"></b>
+          <label>старт <input type="number" id="istart" step="0.05" min="0"></label>
+          <label>конец <input type="number" id="iend" step="0.05" min="0"></label>
+        </div>
+        <div class="irow">
+          <button class="alt" data-n="s-">старт −0.1</button>
+          <button class="alt" data-n="s+">старт +0.1</button>
+          <button class="alt" data-n="e-">конец −0.1</button>
+          <button class="alt" data-n="e+">конец +0.1</button>
+        </div>
       </div>
       <div id="lines"></div>
     </main>
