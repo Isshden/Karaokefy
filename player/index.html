@@ -385,12 +385,16 @@ window.addEventListener('pointerup', () => { if (drag) { drag = null; apply(); }
 let wdrag = null;
 
 function dropTarget(px, py) {
-  let best = null;
+  // ближайшая строка по вертикали (до высоты строки) — без мёртвых зон между строками
+  let best = null, bestD = Infinity;
   document.querySelectorAll('#lines .line').forEach((row, li) => {
-    const r = row.querySelector('.lineinputs').getBoundingClientRect();
-    if (py >= r.top - 4 && py <= r.bottom + 4) best = { li, rect: r, el: row.querySelector('.lineinputs') };
+    const el = row.querySelector('.lineinputs');
+    const r = el.getBoundingClientRect();
+    const d = Math.abs(py - (r.top + r.bottom) / 2);
+    if (d < bestD) { bestD = d; best = { li, rect: r, el }; }
   });
-  if (!best) return null;
+  if (!best || bestD > 40) return null;
+  if (px < best.rect.left - 80 || px > best.rect.right + 80) return null;
   const cells = [...best.el.querySelectorAll('.wcell')];
   let idx = cells.length;
   for (let i = 0; i < cells.length; i++) {
@@ -464,8 +468,9 @@ window.addEventListener('pointerup', ev => {
   d.cell.style.opacity = '';
   document.querySelectorAll('.lineinputs.droptarget')
     .forEach(el => el.classList.remove('droptarget'));
-  if (d.target) moveWord(d.li, d.wi, d.target.li, d.target.idx);
-  else apply();  // режим сдвига тайминга: базовые t/e уже обновлены, пересобрать всё
+  const t = dropTarget(ev.clientX, ev.clientY);  // пересчёт на отпуске: скролл мог сдвинуть строки
+  if (t && !(t.li === d.li && !ev.shiftKey)) moveWord(d.li, d.wi, t.li, t.idx);
+  else apply();  // сдвиг тайминга (или промах): базовые t/e уже обновлены
 });
 window.addEventListener('pointercancel', () => {
   if (!wdrag) return;
