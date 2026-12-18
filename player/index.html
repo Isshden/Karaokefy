@@ -81,6 +81,7 @@
 <div id="genview">
   <div class="panel">
     <input id="gensrc" placeholder="YouTube-ссылка, ytsearch1:запрос или путь к файлу" size="46">
+    <input id="genout" placeholder="папка сохранения (по умолчанию out)" size="30">
     <select id="genlang"><option value="">auto</option><option value="ru">ru</option><option value="en">en</option></select>
     <button id="geng">Сгенерить</button>
   </div>
@@ -285,11 +286,11 @@ document.getElementById('tracksel').addEventListener('change', async () => {
 
 async function loadTrack(t) {
   const bu = base_url();
-  audio.src = bu + '/out/' + t.audio;
-  guide.src = t.vocals ? bu + '/out/' + t.vocals : '';
-  if (t.bg) setBg(bu + '/out/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
+  audio.src = bu + '/files/' + t.audio;
+  guide.src = t.vocals ? bu + '/files/' + t.vocals : '';
+  if (t.bg) setBg(bu + '/files/' + t.bg, /\.(mp4|webm|mov)$/i.test(t.bg));
   else clearBg();
-  setLines(parseLRC(await (await fetch(bu + '/out/' + t.lrc)).text()), t.name);
+  setLines(parseLRC(await (await fetch(bu + '/files/' + t.lrc)).text()), t.name);
   loaded = true;
   audio.play().catch(() => {});
 }
@@ -444,7 +445,8 @@ document.getElementById('geng').addEventListener('click', async () => {
     const r = await fetch(bu + '/generate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ source,
-                             lang: document.getElementById('genlang').value || null })
+                             lang: document.getElementById('genlang').value || null,
+                             out: document.getElementById('genout').value.trim() || null })
     });
     if (r.status === 409) return toast('Уже генерируется');
     if (!r.ok) return toast('Ошибка запуска');

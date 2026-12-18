@@ -83,7 +83,7 @@ def tracks(out_dir: Path) -> list[dict]:
     return out
 
 
-def make_handler(root: Path, out_dir: Path):
+def make_handler(root: Path, cfg: dict):
     class Handler(SimpleHTTPRequestHandler):
         directory = str(root)
 
@@ -98,7 +98,7 @@ def make_handler(root: Path, out_dir: Path):
 
         def do_GET(self):
             if self.path == "/tracks.json":
-                body = json.dumps(tracks(out_dir), ensure_ascii=False).encode()
+                body = json.dumps(tracks(cfg["out"]), ensure_ascii=False).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
@@ -111,6 +111,24 @@ def make_handler(root: Path, out_dir: Path):
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if self.path.startswith("/files/"):
+                from urllib.parse import unquote
+                rel = unquote(self.path[len("/files/"):])
+                target = (cfg["out"] / rel).resolve()
+                if not target.is_relative_to(cfg["out"].resolve()) or not target.is_file():
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", self.guess_type(str(target)))
+                self.send_header("Content-Length", str(target.stat().st_size))
+                self.end_headers()
+                with open(target, "rb") as f:
+                    while True:
+                        chunk = f.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
                 return
             if self.path in ("/", "/index.html"):
                 self.path = "/player/index.html"
@@ -127,8 +145,12 @@ def make_handler(root: Path, out_dir: Path):
                 if state.GEN["state"] == "running":
                     self.send_error(409, "busy")
                     return
+                out = str(data.get("out", "") or "").strip()
+                if out:
+                    p = Path(out).resolve()
+                    cfg["out"] = p
                 opts = types.SimpleNamespace(
-                    out=str(out_dir), lang=data.get("lang") or None,
+                    out=str(cfg["out"]), lang=data.get("lang") or None,
                     model="htdemucs", whisper="large-v3", gap=0.4,
                     cookies=data.get("cookies") or _default_cookies(),
                     asr_lyrics=bool(data.get("asr_lyrics", False)), no_align=False,
@@ -146,7 +168,7 @@ def make_handler(root: Path, out_dir: Path):
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
                 name = Path(str(data.get("name", ""))).name  # без path traversal
-                out = out_dir / name
+                out = cfg["out"] / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
@@ -174,7 +196,7 @@ def make_handler(root: Path, out_dir: Path):
                 length = int(self.headers.get("Content-Length", 0))
                 data = json.loads(self.rfile.read(length))
                 name = Path(str(data.get("name", ""))).name
-                out = out_dir / name
+                out = cfg["out"] / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
@@ -193,7 +215,7 @@ def make_handler(root: Path, out_dir: Path):
                 if ext not in (".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mov"):
                     self.send_error(400, "bad ext")
                     return
-                out = out_dir / name
+                out = cfg["out"] / name
                 if not out.is_dir():
                     self.send_error(404, "track not found")
                     return
@@ -217,6 +239,6 @@ def make_handler(root: Path, out_dir: Path):
 
 def serve(out_dir: Path, port: int) -> None:
     root = Path(__file__).resolve().parents[2]
-    out_dir = out_dir.resolve()
-    print(f"Сервер: http://127.0.0.1:{port} (tracks: {len(tracks(out_dir))})")
-    ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, out_dir)).serve_forever()
+    cfg = {"out": out_dir.resolve()}
+    print(f"Сервер: http://127.0.0.1:{port} (tracks: {len(tracks(cfg['out']))})")
+    ThreadingHTTPServer(("127.0.0.1", port), make_handler(root, cfg)).serve_forever()
