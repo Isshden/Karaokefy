@@ -867,6 +867,7 @@ function setBg(url, isVideo, rule, rect) {
   if (isVideo) {
     bgImg = null;
     const v = document.createElement('video');
+    v.className = 'bgvid';
     v.src = url; v.muted = true; v.loop = true;
     v.autoplay = true; v.playsInline = true;
     box.prepend(v);
@@ -999,12 +1000,16 @@ document.getElementById('bedok').addEventListener('click', async () => {
 
 document.getElementById('bgf').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  if (f.type.startsWith('video')) { setBg(URL.createObjectURL(f), true); return; }
+  const isVideo = f.type.startsWith('video');
   const url = URL.createObjectURL(f);
-  const img = new Image();
-  img.onload = () => { setBg(url, false); openBgEditor(img); };
-  img.src = url;
-  if (trackName) {  // файл сразу на сервер, правило — при «Применить»
+  if (isVideo) {
+    setBg(url, true);
+  } else {
+    const img = new Image();
+    img.onload = () => { setBg(url, false); openBgEditor(img); };
+    img.src = url;
+  }
+  if (trackName) {  // файл сразу на сервер (картинка или видео); правило/rect — только для фото
     const b64 = await new Promise(res => {
       const r = new FileReader();
       r.onload = () => res(r.result.split(',')[1]);
@@ -1015,6 +1020,7 @@ document.getElementById('bgf').addEventListener('change', async e => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: trackName, ext, data: b64 })
     });
+    toast(isVideo ? 'Видео-фон сохранён в треке' : 'Фон сохранён в треке');
   }
 });
 
