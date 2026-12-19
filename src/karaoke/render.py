@@ -208,7 +208,6 @@ def render_frames(instrumental: Path, lines, out_mp4: Path,
             vf_extra = (f"scale={W}:{H}:force_original_aspect_ratio=increase,"
                         f"crop={W}:{H},eq=brightness=-0.08,")
         else:
-            import json
             rule, rect = "fit", None
             mj = bg.parent / "bg.json"
             if mj.exists():
