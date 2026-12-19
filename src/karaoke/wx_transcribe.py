@@ -17,7 +17,22 @@ from pathlib import Path
 os.environ.setdefault("MKL_NUM_THREADS", "2")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 
+# CUDA-DLL (cublas/cudnn) из nvidia-пакетов -> PATH, иначе ctranslate2 не стартует на GPU
+_nv = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+for sub in ("cublas", "cudnn", "cufft", "curand", "cusolver"):
+    b = _nv / sub / "bin"
+    if b.is_dir():
+        os.environ["PATH"] = str(b) + os.pathsep + os.environ["PATH"]
+_tl = Path(sys.prefix) / "Lib" / "site-packages" / "torch" / "lib"
+if _tl.is_dir():
+    os.environ["PATH"] = str(_tl) + os.pathsep + os.environ["PATH"]
+
+import ctranslate2
 import whisperx
+
+USE_CUDA = ctranslate2.get_cuda_device_count() > 0
+DEVICE = "cuda" if USE_CUDA else "cpu"
+COMPUTE = "float16" if USE_CUDA else "int8"
 
 vocals, lang, model_size, out_json = sys.argv[1:5]
 lang = None if lang in ("", "-") else lang
@@ -27,8 +42,8 @@ total = len(audio) / 16000.0
 
 def attempt():
     from faster_whisper import WhisperModel
-    print(f"[wx] model={model_size} device=cpu lang={lang or 'auto'}", flush=True)
-    asr = WhisperModel(model_size, device="cpu", compute_type="int8")
+    print(f"[wx] model={model_size} device={DEVICE} lang={lang or 'auto'}", flush=True)
+    asr = WhisperModel(model_size, device=DEVICE, compute_type=COMPUTE)
     gen, info = asr.transcribe(audio, language=lang, word_timestamps=True, vad_filter=True)
     segs = []
     last = -10
@@ -40,8 +55,10 @@ def attempt():
         if pct >= last + 5:
             print(f"[wx] ASR {pct}%", flush=True)
             last = pct
-    del asr  # освободить CPU-память перед align-моделью
-    print(f"[wx] aligning ({info.language}, {len(segs)} phrases)", flush=True)
+    del asr  # освободить память перед align-моделью
+    # align на CPU: whisperx.align трогает torch.cuda, а wx-torch тут CPU; ASR (основное
+    # узкое место) уже на GPU, align-модель легка
+    print(f"[wx] aligning ({info.language}, {len(segs)} phrases, device=cpu)", flush=True)
     model_a, metadata = whisperx.load_align_model(language_code=info.language, device="cpu")
     result = whisperx.align(segs, model_a, metadata, audio, "cpu")
     return info.language, result

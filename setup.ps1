@@ -71,6 +71,10 @@ if (!(Test-Path .venv-wx\Scripts\python.exe)) {
 }
 # fw 1.2.1 needs av.open(metadata_errors=...) — only in av<=18 (18.1.0 yanked -> 18.1.1)
 & .venv-wx\Scripts\python.exe -m pip install av==18.1.1 --disable-pip-version-check
+# GPU для whisperx/ctranslate2: cublas+cudnn DLL (легче чем full cu128 torch ~2.5GB)
+if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+  & .venv-wx\Scripts\python.exe -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12 --disable-pip-version-check
+}
 Done
 
 Remove-Item _tmp -Recurse -Force -ErrorAction SilentlyContinue
