@@ -1,4 +1,7 @@
 yt-dlp
 demucs
-faster-whisper
+# fw 1.2.1 использует av.open(metadata_errors=...) — параметр есть только в av<=18,
+# в av 19 его нет (TypeError). 18.1.0 yanked (memory corruption) → берём 18.1.1.
+faster-whisper==1.2.1
+av==18.1.1
 Pillow

@@ -68,10 +68,10 @@ if (!(Test-Path .venv-wx\Scripts\python.exe)) {
   & $PY -m virtualenv --app-data _cache\vx .venv-wx
   & .venv-wx\Scripts\python.exe -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu --disable-pip-version-check
   & .venv-wx\Scripts\python.exe -m pip install whisperx==3.8.6 ctranslate2==4.8.2 --disable-pip-version-check
-  Done
-} else {
-  echo '   [wx] .venv-wx exists - skip'
 }
+# fw 1.2.1 needs av.open(metadata_errors=...) — only in av<=18 (18.1.0 yanked -> 18.1.1)
+& .venv-wx\Scripts\python.exe -m pip install av==18.1.1 --disable-pip-version-check
+Done
 
 Remove-Item _tmp -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item _cache -Recurse -Force -ErrorAction SilentlyContinue
