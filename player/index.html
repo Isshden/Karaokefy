@@ -1098,6 +1098,15 @@ speedEl.addEventListener('input', apply);
 document.getElementById('save').addEventListener('click', async () => {
   if (!trackName) return alert('Трек не выбран с сервера');
   const bu = base_url();
+  // гарантируем: выбранные цвет/акцент/шрифт записаны в style.json ДО рендера
+  // (иначе гонка: pushStyle ещё не доехал, render берёт дефолт)
+  try {
+    await fetch(bu + '/style', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: trackName, color: stcol.value,
+                             active: stacc.value, font: stfont.value })
+    });
+  } catch { /* style не критичен для самого save */ }
   const r = await fetch(bu + '/save', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: trackName, lines: eff })
