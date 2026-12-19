@@ -84,8 +84,9 @@
   .line input { flex: 1; background: var(--card); border: 1px solid var(--border); color: var(--text);
                 border-radius: var(--r-s); padding: 4px 8px; font-size: 14px; }
   .line input.selw { border-color: var(--acc); }
-  .rowph { position: absolute; top: 0; bottom: 0; width: 2px;
-           background: var(--acc); pointer-events: auto; cursor: ew-resize; }
+  .rowph { position: absolute; top: 0; bottom: 0; width: 3px;
+           background: #f8fafc; box-shadow: 0 0 6px rgba(248,250,252,.55);
+           pointer-events: auto; cursor: ew-resize; }
   .rowph::before { content: ''; position: absolute; top: 0; bottom: 0;
                    left: -6px; right: -6px; }
   .seekbar { width: 100%; display: flex; gap: 10px; align-items: center; }
@@ -794,6 +795,15 @@ function togglePlay() {
   audio.paused ? audio.play() : audio.pause();
 }
 document.getElementById('play').addEventListener('click', togglePlay);
+// Пробел = старт/стоп, но не перехватываем в полях ввода и на кнопках (там свой клик)
+document.addEventListener('keydown', (ev) => {
+  if (ev.code !== 'Space') return;
+  const t = ev.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
+            t.tagName === 'SELECT' || t.tagName === 'BUTTON' || t.isContentEditable)) return;
+  ev.preventDefault();
+  togglePlay();
+});
 audio.addEventListener('play', () => {
   document.getElementById('play').textContent = 'Стоп';
   if (guideOn) guide.play();
