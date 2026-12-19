@@ -25,6 +25,10 @@ class _Cap:
                 m = re.findall(r"(\d+(?:\.\d+)?)%", ln)
                 if m:
                     state.GEN["progress"] = float(m[-1]) / 100
+            if "[wx]" in ln:
+                m = re.findall(r"(\d+)%", ln)
+                if m:
+                    state.GEN["progress"] = int(m[-1]) / 100
         return len(s)
 
     def flush(self):

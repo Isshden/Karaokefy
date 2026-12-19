@@ -82,17 +82,22 @@ def _wx_or_asr(out: Path, lyrics_dir: Path, args, meta, t0) -> list:
     if vpy.exists() and not args.no_wx:
         env = dict(os.environ)
         tmp = lyrics_dir / "wx_e2e.json"
-        r = subprocess.run([str(vpy), str(Path(__file__).with_name("wx_transcribe.py")),
-                            str(out / "vocals.wav"), args.lang or "-", args.whisper, str(tmp)],
-                           capture_output=True, text=True, env=env)
-        if r.returncode == 0:
+        # стримим вывод сабпроцесса в лог живьём (иначе 5 мин тишины)
+        proc = subprocess.Popen([str(vpy), str(Path(__file__).with_name("wx_transcribe.py")),
+                                 str(out / "vocals.wav"), args.lang or "-", args.whisper, str(tmp)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, env=env)
+        for ln in proc.stdout:
+            print(ln.rstrip())
+        rc = proc.wait()
+        if rc == 0:
             data = json.loads(tmp.read_text(encoding="utf-8"))
             tmp.unlink(missing_ok=True)
             meta["lyrics_source"] = "whisperx"
             meta["_wx_e2e"] = True
             print(f"      -> whisperx end-to-end ({len(data['words'])} слов, {time.time() - t0:.0f}s)")
             return [[transcribe.Word(w["w"], w["s"], w["e"]) for w in g] for g in data["groups"]]
-        print(f"      -> whisperx e2e failed: {(r.stderr or '').strip()[-150:]}; fallback ASR")
+        print(f"      -> whisperx e2e failed (code {rc}); fallback ASR")
     groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
                                    model_size=args.whisper,
                                    progress=lambda f: state.GEN.update(progress=f))

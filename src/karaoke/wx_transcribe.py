@@ -22,18 +22,26 @@ import whisperx
 vocals, lang, model_size, out_json = sys.argv[1:5]
 lang = None if lang in ("", "-") else lang
 audio = whisperx.load_audio(vocals)
+total = len(audio) / 16000.0
 
 
 def attempt():
     from faster_whisper import WhisperModel
+    print(f"[wx] model={model_size} device=cpu lang={lang or 'auto'}", flush=True)
     asr = WhisperModel(model_size, device="cpu", compute_type="int8")
-    segments, info = asr.transcribe(audio, language=lang, word_timestamps=True, vad_filter=True)
-    # фразы (сегменты) с их словами — align сохранит группировку для LRC
-    segs = [{"text": s.text, "start": s.start, "end": s.end,
-             "words": [{"word": w.word, "start": w.start, "end": w.end,
-                        "probability": w.probability} for w in (s.words or [])]}
-            for s in segments]
+    gen, info = asr.transcribe(audio, language=lang, word_timestamps=True, vad_filter=True)
+    segs = []
+    last = -10
+    for s in gen:
+        segs.append({"text": s.text, "start": s.start, "end": s.end,
+                     "words": [{"word": w.word, "start": w.start, "end": w.end,
+                                "probability": w.probability} for w in (s.words or [])]})
+        pct = int(s.end / total * 100) if total else 0
+        if pct >= last + 5:
+            print(f"[wx] ASR {pct}%", flush=True)
+            last = pct
     del asr  # освободить CPU-память перед align-моделью
+    print(f"[wx] aligning ({info.language}, {len(segs)} phrases)", flush=True)
     model_a, metadata = whisperx.load_align_model(language_code=info.language, device="cpu")
     result = whisperx.align(segs, model_a, metadata, audio, "cpu")
     return info.language, result
