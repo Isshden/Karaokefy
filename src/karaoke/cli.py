@@ -74,6 +74,33 @@ def _wx_align(out: Path, lyrics_dir: Path, groups, words, meta) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _wx_or_asr(out: Path, lyrics_dir: Path, args, meta, t0) -> list:
+    """whisperx end-to-end (ASR+align в .venv-wx); при отсутствии/сбое — faster-whisper ASR."""
+    import os
+    import subprocess
+    vpy = Path(__file__).resolve().parents[2] / ".venv-wx" / "Scripts" / "python.exe"
+    if vpy.exists() and not args.no_wx:
+        env = dict(os.environ)
+        tmp = lyrics_dir / "wx_e2e.json"
+        r = subprocess.run([str(vpy), str(Path(__file__).with_name("wx_transcribe.py")),
+                            str(out / "vocals.wav"), args.lang or "-", args.whisper, str(tmp)],
+                           capture_output=True, text=True, env=env)
+        if r.returncode == 0:
+            data = json.loads(tmp.read_text(encoding="utf-8"))
+            tmp.unlink(missing_ok=True)
+            meta["lyrics_source"] = "whisperx"
+            meta["_wx_e2e"] = True
+            print(f"      -> whisperx end-to-end ({len(data['words'])} слов, {time.time() - t0:.0f}s)")
+            return [[transcribe.Word(w["w"], w["s"], w["e"]) for w in g] for g in data["groups"]]
+        print(f"      -> whisperx e2e failed: {(r.stderr or '').strip()[-150:]}; fallback ASR")
+    groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
+                                   model_size=args.whisper,
+                                   progress=lambda f: state.GEN.update(progress=f))
+    meta["lyrics_source"] = "asr"
+    print(f"      -> ASR ({time.time() - t0:.0f}s)")
+    return groups
+
+
 def process(source: str, args) -> None:
     t0 = time.time()
     state.GEN.update(stage=1, progress=0.0, t0=t0)
@@ -126,16 +153,12 @@ def process(source: str, args) -> None:
                 groups, meta["lyrics_source"] = aligned, f"lrclib:{official['id']}+align"
                 print(f"      -> официальные + выравнивание ({time.time() - t0:.0f}s)")
     else:
-        groups = transcribe.transcribe(out / "vocals.wav", lang=args.lang,
-                                       model_size=args.whisper,
-                                       progress=lambda f: state.GEN.update(progress=f))
-        meta["lyrics_source"] = "asr"
-        print(f"      -> ASR ({time.time() - t0:.0f}s)")
+        groups = _wx_or_asr(out, lyrics_dir, args, meta, t0)
     words = [w for g in groups for w in g]
     (lyrics_dir / "words.json").write_text(
         json.dumps([{"w": w.text, "s": round(w.start, 2), "e": round(w.end, 2)}
                     for w in words], ensure_ascii=False), encoding="utf-8")
-    if not args.no_wx:
+    if not args.no_wx and not meta.get("_wx_e2e"):
         _wx_align(out, lyrics_dir, groups, words, meta)
 
     print("[4/4] LRC")
